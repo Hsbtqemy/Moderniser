@@ -38,6 +38,10 @@
   const nDone = $derived([...a.review.values()].filter((x) => x === 'done').length);
   const nAgain = $derived([...a.review.values()].filter((x) => x === 'again').length);
 
+  const nRules = $derived.by(() => {
+    void a.rev;
+    return a.engine?.rules.length ?? 0;
+  });
   const profRules = (id: string) => a.engine?.ruleDefs.filter((r) => (r.prof ?? 'texte') === id).length ?? 0;
   const exampleLoaded = $derived(a.profils.some((p) => p.id === EXAMPLE_PROFILE.profil.id));
   let err = $state('');
@@ -61,20 +65,22 @@
 
   <div id="volet-gauche" role="tabpanel" aria-labelledby={'onglet-' + a.leftTab} class="panel">
     {#if a.leftTab === 'regles'}
+      {#if nRules}
       <section>
-        <h2 class="h2">Portée</h2>
-        <div role="group" aria-label="Portée" class="segs scopes">
+        <h2 class="h2">Travailler sur</h2>
+        <div role="group" aria-label="Portée : partie du texte où les règles s'appliquent" class="segs scopes">
           {#each a.scopes as s (String(s.v))}
             <button type="button" class="seg" aria-pressed={a.scope === s.v} title={s.label} onclick={() => a.setScope(s.v)}>{s.label}</button>
           {/each}
         </div>
       </section>
+      {/if}
       <section>
         <div class="head">
           <h2 class="h2">Règles</h2>
           <button type="button" class="btn" onclick={() => a.openEdit(null)}><Icon name="plus" size={14} />Nouvelle règle</button>
         </div>
-        {#if a.engine && a.engine.rules.length}
+        {#if a.engine && nRules}
           <div class="occ">occurrences</div>
           <div class="rules">
             {#each a.engine.rules as r, i (r.id)}
@@ -103,10 +109,12 @@
               </div>
             {/each}
           </div>
+          <p class="note">Les règles s'appliquent dans l'ordre de la liste. Un clic ouvre l'aperçu de leurs changements : rien n'est appliqué sans confirmation.</p>
         {:else}
-          <p class="note">Aucune règle pour l'instant. Créez-en une, ou chargez un profil dans l'onglet Profils.</p>
+          <p class="note">Aucune règle pour l'instant.</p>
+          {#if !exampleLoaded}<button type="button" class="btn-link" onclick={loadExample}>Charger les règles d'exemple</button>{/if}
+          {#if err}<p class="note bad">{err}</p>{/if}
         {/if}
-        <p class="note">Les règles s'appliquent dans l'ordre de la liste. Un clic ouvre l'aperçu de leurs changements : rien n'est appliqué sans confirmation.</p>
       </section>
     {:else if a.leftTab === 'plan'}
       <p class="stat"><strong>{nDone} / {a.doc?.blocks.length ?? 0}</strong> blocs relus{#if nAgain}<span class="warn"> · {nAgain} à revoir</span>{/if}</p>
@@ -133,7 +141,7 @@
             <span class="note">{profRules(p.id)} règle(s)</span>
           </div>
         {/each}
-        <p class="note">Les règles d'un profil partagé sont verrouillées : pour en changer une, copiez-la dans ce texte. Un profil se charge ou se met à jour depuis <button type="button" class="btn-link" onclick={() => { a.side = { kind: 'open' }; a.rightOpen = true; }}>Ouvrir… › Profil</button>, et s'exporte depuis Exporter….</p>
+        <p class="note">Les règles d'un profil partagé sont verrouillées : pour en changer une, copiez-la dans ce texte. Un profil se charge ou se met à jour depuis <button type="button" class="btn-link" onclick={() => { a.side = { kind: 'open', tab: 'profil' }; a.rightOpen = true; }}>Ouvrir un profil</button>, et s'exporte depuis Exporter….</p>
         {#if !exampleLoaded}
           <div class="kicker">Profil d'exemple</div>
           <p class="note">{EXAMPLE_PROFILE.profil.nom} : {EXAMPLE_PROFILE.regles.length} règles pour essayer l'atelier.</p>
@@ -150,7 +158,7 @@
         {:else}
           <p class="note">Aucun lexique : la règle d'accents ne propose rien.</p>
         {/if}
-        <p class="note">Il sert à la règle d'accents : un mot qui existe tel quel n'est pas touché ; un mot qui ne diffère d'une forme moderne que par ses accents la reçoit en proposition, la plus fréquente d'abord. Un autre lexique (une forme par ligne) se charge depuis Ouvrir… › Lexique.</p>
+        <p class="note">Il sert à la règle d'accents : un mot qui existe tel quel n'est pas touché ; un mot qui ne diffère d'une forme moderne que par ses accents la reçoit en proposition, la plus fréquente d'abord. Un autre lexique (une forme par ligne) peut <button type="button" class="btn-link" onclick={() => { a.side = { kind: 'open', tab: 'lexique' }; a.rightOpen = true; }}>le remplacer</button>.</p>
         {#if !a.lexiconBundled && a.lexiconStatus !== 'chargement'}
           <button type="button" class="btn" onclick={() => a.useBundledLexicon()}>Revenir au lexique fourni</button>
         {/if}

@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { atelier as a } from '../state.svelte';
+  import { atelier as a, type OpenTab } from '../state.svelte';
   import { applyRoles, readTextFile, ROLE_NAMES, type ImportResult, type ProfileFile, type ProfileUpdatePlan, type RoleChoice, type SourceBlock } from '../../io';
-  import { sampleBlocks, SAMPLE_NAME } from '../sample';
   import { gunzipIfNeeded, lexiconLines } from '../lexicon-data';
   import Icon from './Icon.svelte';
 
-  type Tab = 'texte' | 'projet' | 'profil' | 'lexique';
-  let tab = $state<Tab>(a.engine ? 'texte' : 'texte');
+  type Tab = OpenTab;
+  // l'onglet demandé (accueil, volet Profils…) ; ensuite, celui qu'on choisit ici
+  let tab = $state<Tab>((a.side?.kind === 'open' && a.side.tab) || 'texte');
   let err = $state('');
   let busy = $state(false);
 
@@ -99,10 +99,17 @@
 
   function sample() {
     clear();
-    const rules = a.engine ? a.engine.ruleDefs.map((r) => ({ ...r })) : [];
-    a.newProject(sampleBlocks(), { title: SAMPLE_NAME, source: 'FreEM Norm, CC BY 4.0', file: 'descartes-1637' }, rules, a.profils);
-    a.side = null;
+    try {
+      a.openSample();
+    } catch (x) {
+      err = (x as Error).message;
+    }
   }
+  const pick = (t: Tab) => {
+    tab = t;
+    clear();
+  };
+  const OTHER: Record<Tab, string> = { texte: 'Texte', projet: 'Projet', profil: 'Profil de règles', lexique: 'Lexique' };
 
   const KIND_LABEL = { ajoutee: 'Ajoutée', 'modifiee-effet': 'Modifiée', 'modifiee-description': 'Description', retiree: 'Retirée' } as const;
 </script>
@@ -112,15 +119,25 @@
     <h2 class="h2">Ouvrir</h2>
     <button type="button" class="btn-ghost icon-btn" aria-label="Fermer" onclick={() => (a.side = null)}><Icon name="close" /></button>
   </div>
-  <div role="group" aria-label="Que voulez-vous ouvrir ?" class="segs">
-    {#each [['texte', 'Texte'], ['projet', 'Projet'], ['profil', 'Profil'], ['lexique', 'Lexique']] as [id, label] (id)}
-      <button type="button" class="seg" aria-pressed={tab === id} onclick={() => { tab = id as Tab; clear(); }}>{label}</button>
-    {/each}
-  </div>
+  {#if tab === 'texte' || tab === 'projet'}
+    <div role="group" aria-label="Que voulez-vous ouvrir ?" class="segs">
+      {#each [['texte', 'Un texte'], ['projet', 'Un projet commencé']] as [id, label] (id)}
+        <button type="button" class="seg" aria-pressed={tab === id} onclick={() => pick(id as Tab)}>{label}</button>
+      {/each}
+    </div>
+  {:else}
+    <h3 class="kicker">{OTHER[tab]}</h3>
+  {/if}
   <p class="note">{texts[tab]}</p>
   <input type="file" accept={accept[tab]} onchange={onFile} aria-label="Choisir un fichier" />
   {#if tab === 'texte'}
-    <button type="button" class="btn-link" onclick={sample}>Essayer avec un extrait de Descartes (1637)</button>
+    <button type="button" class="btn-link" onclick={sample}>Essayer avec un exemple (Descartes, 1637)</button>
+  {/if}
+  {#if !imp && !proj && !prof && !lex}
+    <p class="note other">
+      Autres imports :
+      {#each (['texte', 'profil', 'lexique'] as Tab[]).filter((t) => t !== tab && !(t === 'texte' && tab === 'projet')) as t, i (t)}{#if i}{' · '}{/if}<button type="button" class="btn-link" onclick={() => pick(t)}>{t === 'texte' ? 'texte ou projet' : OTHER[t].toLowerCase()}</button>{/each}
+    </p>
   {/if}
   {#if busy}<p class="note">Lecture…</p>{/if}
   {#if err}<p class="note bad" role="alert">{err}</p>{/if}
@@ -194,6 +211,7 @@
 <style>
   .io { display: flex; flex-direction: column; gap: 8px; }
   .io > :global(.btn-link) { align-self: flex-start; }
+  .other { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line-2); }
   .top { display: flex; justify-content: space-between; align-items: center; }
   .dl { margin: 0; font-size: 13px; }
   .dl div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line-2); }

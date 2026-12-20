@@ -110,7 +110,7 @@
       {/each}
     </div>
   {/if}
-  {#if fmtInfo.scope}<p class="note">Portée : <strong>{a.scopeName(a.scope)}</strong> · se règle dans la colonne de gauche</p>{/if}
+  {#if fmtInfo.scope}<p class="note">Partie exportée : <strong>{a.scopeName(a.scope)}</strong> · se règle à gauche, sous « Travailler sur »</p>{/if}
   {#if out}
     <p class="note">{out.summary}</p>
     <pre class="view" aria-label="Aperçu du fichier">{out.view.slice(0, VIEW_MAX)}{out.view.length > VIEW_MAX ? '\n…' : ''}</pre>

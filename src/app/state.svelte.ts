@@ -34,10 +34,12 @@ import {
 } from '../io';
 import { del, get, put } from './storage';
 import { BUNDLED_LEXICON, fetchBundledLexicon } from './lexicon-data';
+import { EXAMPLE_PROFILE, sampleBlocks, SAMPLE_NAME } from './sample';
 
 export type ScopeSel = 'all' | `s${number}` | number;
 export type LeftTab = 'regles' | 'plan' | 'profils';
-export type SidePanel = null | { kind: 'open' } | { kind: 'export' };
+export type OpenTab = 'texte' | 'projet' | 'profil' | 'lexique';
+export type SidePanel = null | { kind: 'open'; tab?: OpenTab } | { kind: 'export' };
 
 export const TEXT_PROFILE: ProfileInfo = { id: 'texte', nom: 'Ce texte' };
 
@@ -342,6 +344,13 @@ export class Atelier {
     this.cur = doc.blocks.findIndex((b) => b.role !== 'head');
     if (this.cur < 0) this.cur = 0;
     this.touch();
+  }
+
+  /** L'extrait de Descartes avec les règles d'exemple : on voit tout de suite des propositions. */
+  openSample() {
+    const rules = this.engine ? this.engine.ruleDefs.map((r) => ({ ...r })) : [];
+    this.newProject(sampleBlocks(), { title: SAMPLE_NAME, source: 'FreEM Norm, CC BY 4.0', file: 'descartes-1637' }, rules, this.profils);
+    if (!this.profils.some((p) => p.id === EXAMPLE_PROFILE.profil.id)) this.adoptProfile(EXAMPLE_PROFILE, null);
   }
 
   openProject(data: unknown) {

@@ -11,6 +11,8 @@
     <path d="M4 10l4-4 4 4" />
   {:else if name === 'down'}
     <path d="M4 6l4 4 4-4" />
+  {:else if name === 'help'}
+    <circle cx="8" cy="8" r="5.5" /><path d="M6.4 6.4a1.6 1.6 0 1 1 2.2 1.5c-.4.2-.6.5-.6.9v.4" /><path d="M8 11.2v.1" />
   {:else if name === 'close'}
     <path d="M4 4l8 8M12 4l-8 8" />
   {:else if name === 'plus'}

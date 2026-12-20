@@ -33,6 +33,15 @@ describe('atelier', () => {
     expect(a.counts.get('ex-s')).toBe(1);
   });
 
+  it('exemple : texte et règles d’exemple chargés ensemble, une seule fois', () => {
+    const a = new Atelier();
+    a.openSample();
+    expect(a.profils.map((p) => p.id)).toEqual(['exemple', 'texte']);
+    expect(a.counts.get('ex-s')).toBeGreaterThan(50);
+    a.openSample();
+    expect(a.engine!.ruleDefs.filter((r) => r.id === 'ex-s').length).toBe(1);
+  });
+
   it('portée : section et paragraphe', () => {
     const a = fresh();
     a.cur = 3;

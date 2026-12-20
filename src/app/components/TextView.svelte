@@ -136,6 +136,7 @@
   const matchPos = $derived(a.posIn(a.matches));
   const nDone = $derived([...a.review.values()].filter((x) => x === 'done').length);
   const nAgain = $derived([...a.review.values()].filter((x) => x === 'again').length);
+  let legend = $state(false);
   let qDraft = $state(a.q);
   // recherche lancée d'ailleurs (fiche du mot)
   $effect(() => {
@@ -162,12 +163,13 @@
   <div class="bar">
     <div class="stats">
       <button type="button" class="btn-ghost icon-btn" aria-pressed={a.leftOpen} aria-label="Volet des règles" title={a.leftOpen ? 'Replier le volet des règles' : 'Déplier le volet des règles'} onclick={() => (a.leftOpen = !a.leftOpen)}><Icon name="left" /></button>
-      <span><strong>{a.stats.modified.toLocaleString('fr-FR')}</strong> mots modernisés</span>
-      <span><strong>{a.stats.manual.toLocaleString('fr-FR')}</strong> corrections manuelles</span>
-      <span><strong>{nProp.toLocaleString('fr-FR')}</strong> mots avec propositions</span>
+      {#if a.stats.modified}<span><strong>{a.stats.modified.toLocaleString('fr-FR')}</strong> mots modernisés</span>{/if}
+      {#if a.stats.manual}<span><strong>{a.stats.manual.toLocaleString('fr-FR')}</strong> corrections manuelles</span>{/if}
+      {#if !a.stats.modified && !a.stats.manual}<span>Aucun mot modernisé pour l'instant</span>{/if}
     </div>
     <div class="stats">
-      <label class="chk"><input type="checkbox" bind:checked={a.showProps} />Signaler les propositions</label>
+      {#if nProp}<label class="chk"><input type="checkbox" bind:checked={a.showProps} />Signaler les propositions</label>{/if}
+      <button type="button" class="btn-ghost icon-btn" aria-pressed={legend} aria-label="Légende et raccourcis clavier" title="Légende et raccourcis clavier" onclick={() => (legend = !legend)}><Icon name="help" /></button>
       <button type="button" class="btn-ghost icon-btn" aria-pressed={a.rightOpen} aria-label="Volet de travail" title={a.rightOpen ? 'Replier le volet de travail' : 'Déplier le volet de travail'} onclick={() => (a.rightOpen = !a.rightOpen)}><Icon name="right" /></button>
     </div>
   </div>
@@ -175,21 +177,27 @@
     <div class="grp">
       <label for="atelier-q" class="sr-only">Rechercher dans le texte</label>
       <input id="atelier-q" class="field q" type="search" value={qDraft} oninput={onQ} onkeydown={onQKey} placeholder="Rechercher  ( / )" />
-      <button type="button" class="btn-ghost icon-btn" disabled={!a.matches.length} aria-label="Résultat précédent" onclick={() => a.jump('match', -1)}><Icon name="up" /></button>
-      <button type="button" class="btn-ghost icon-btn" disabled={!a.matches.length} aria-label="Résultat suivant" onclick={() => a.jump('match', 1)}><Icon name="down" /></button>
+      {#if a.q.trim().length >= 2}
+        <button type="button" class="btn-ghost icon-btn" disabled={!a.matches.length} aria-label="Résultat précédent" onclick={() => a.jump('match', -1)}><Icon name="up" /></button>
+        <button type="button" class="btn-ghost icon-btn" disabled={!a.matches.length} aria-label="Résultat suivant" onclick={() => a.jump('match', 1)}><Icon name="down" /></button>
+      {/if}
       <span class="info" aria-live="polite">{a.q.trim().length >= 2 ? (a.matches.length ? (matchPos >= 0 ? matchPos + 1 + ' / ' : '') + a.matches.length.toLocaleString('fr-FR') : 'aucun résultat') : ''}</span>
     </div>
-    <div class="grp">
-      <span>Propositions</span>
-      <button type="button" class="btn-ghost icon-btn" disabled={!nProp} aria-label="Proposition précédente (K)" title="Proposition précédente (K)" onclick={() => a.jump('prop', -1)}><Icon name="up" /></button>
-      <span class="info pos">{nProp ? (propPos >= 0 ? propPos + 1 : '–') + ' / ' + nProp.toLocaleString('fr-FR') : '0'}</span>
-      <button type="button" class="btn-ghost icon-btn" disabled={!nProp} aria-label="Proposition suivante (J)" title="Proposition suivante (J)" onclick={() => a.jump('prop', 1)}><Icon name="down" /></button>
-    </div>
-    <div class="grp end">
-      <span><strong>{nDone.toLocaleString('fr-FR')} / {(a.doc?.blocks.length ?? 0).toLocaleString('fr-FR')}</strong> blocs relus</span>
-      {#if nAgain}<span class="warn">{nAgain} à revoir</span>{/if}
-      <label class="chk"><input type="checkbox" bind:checked={a.onlyTodo} />Non relus seulement</label>
-    </div>
+    {#if nProp}
+      <div class="grp">
+        <span>Propositions</span>
+        <button type="button" class="btn-ghost icon-btn" aria-label="Proposition précédente (K)" title="Proposition précédente (K)" onclick={() => a.jump('prop', -1)}><Icon name="up" /></button>
+        <span class="info pos">{(propPos >= 0 ? propPos + 1 : '–') + ' / ' + nProp.toLocaleString('fr-FR')}</span>
+        <button type="button" class="btn-ghost icon-btn" aria-label="Proposition suivante (J)" title="Proposition suivante (J)" onclick={() => a.jump('prop', 1)}><Icon name="down" /></button>
+      </div>
+    {/if}
+    {#if nDone || nAgain || a.onlyTodo}
+      <div class="grp end">
+        <span><strong>{nDone.toLocaleString('fr-FR')} / {(a.doc?.blocks.length ?? 0).toLocaleString('fr-FR')}</strong> blocs relus</span>
+        {#if nAgain}<span class="warn">{nAgain} à revoir</span>{/if}
+        <label class="chk"><input type="checkbox" bind:checked={a.onlyTodo} />Non relus seulement</label>
+      </div>
+    {/if}
   </div>
   <div class="cols-head">
     <div><Icon name="lock" size={13} />Original · verrouillé</div>
@@ -207,6 +215,7 @@
     <div style={'height:' + (offsets[items.length] - offsets[range.end]) + 'px'}></div>
   </div>
 
+  {#if legend}
   <div class="legend">
     <span><i class="sw rule"></i>règle appliquée</span>
     <span><i class="sw manual"></i>correction manuelle</span>
@@ -214,7 +223,9 @@
     <span><i class="sw pend"></i>en aperçu</span>
     <span><i class="sw orig"></i>forme touchée dans l'original</span>
     <span class="keys">Clavier : <kbd>J</kbd> / <kbd>K</kbd> proposition suivante / précédente · <kbd>A</kbd> appliquer ici · <kbd>1</kbd>–<kbd>9</kbd> choisir une variante · <kbd>R</kbd> bloc relu · <kbd>/</kbd> rechercher</span>
+    <span class="keys">Un bloc se marque relu avec le bouton « Relu ? » à côté de son numéro (visible au survol) ou la touche <kbd>R</kbd>.</span>
   </div>
+  {/if}
 
   <HoverCard />
 </main>

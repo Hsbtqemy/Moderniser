@@ -1,6 +1,7 @@
 <script lang="ts">
   import { atelier as a, CATS } from '../state.svelte';
   import { autoLabel, type Context, type Position, type RuleDef } from '../../engine';
+  import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
 
   const ed = $derived(a.edit!);
@@ -67,6 +68,21 @@
     newCex = '';
   }
 
+  // Options repliées : seules celles qui sont réglées sont nommées dans le titre
+  const optSummary = $derived.by(() => {
+    const o: string[] = [];
+    if (r.kind === 'sub' && r.pos && r.pos !== 'any') o.push(POS.find((p) => p.v === r.pos)!.label.toLowerCase());
+    if (r.kind === 'sub' && r.pos !== 'word' && ((r.before && r.before !== 'any') || (r.after && r.after !== 'any'))) o.push('entourage');
+    if (r.kind !== 'lex' && r.cs === 'exact') o.push('casse respectée');
+    const nx = (r.exc ?? []).length;
+    if (nx) o.push(nx + (nx > 1 ? ' exceptions' : ' exception'));
+    const nv = (r.ex ?? []).length + (r.cex ?? []).length;
+    if (nv) o.push(nv + (nv > 1 ? ' vérifications' : ' vérification'));
+    return o;
+  });
+  // ouvertes d'emblée si la règle en utilise déjà (l'éditeur est recréé pour chaque règle)
+  let optsOpen = $state(untrack(() => optSummary.length > 0));
+
   const title = $derived(ed.isNew ? 'Nouvelle règle' : locked ? 'Règle de profil' : 'Modifier la règle');
 </script>
 
@@ -98,28 +114,6 @@
         <label class="lab">par<input class="field field-serif" type="text" value={r.to ?? ''} onchange={(e) => set({ to: val(e) })} placeholder="s" /></label>
       </div>
       <p class="note">Plusieurs formes possibles : séparez-les par « / » (à / a).</p>
-      <div class="kicker">Position dans le mot</div>
-      <div role="group" aria-label="Position dans le mot" class="segs">
-        {#each POS as o (o.v)}
-          <button type="button" class="seg" aria-pressed={(r.pos ?? 'any') === o.v} onclick={() => set({ pos: o.v })}>{o.label}</button>
-        {/each}
-      </div>
-      {#if r.pos === 'word'}
-        <p class="note">Le mot entier est remplacé : l'entourage ne compte pas.</p>
-      {:else}
-        <div class="two">
-          <label class="lab">Précédé de
-            <select class="field" value={r.before ?? 'any'} onchange={(e) => set({ before: val(e) as Context })}>
-              <option value="any">Peu importe</option><option value="v">Une voyelle</option><option value="c">Une consonne</option>
-            </select>
-          </label>
-          <label class="lab">Suivi de
-            <select class="field" value={r.after ?? 'any'} onchange={(e) => set({ after: val(e) as Context })}>
-              <option value="any">Peu importe</option><option value="v">Une voyelle</option><option value="c">Une consonne</option>
-            </select>
-          </label>
-        </div>
-      {/if}
     {:else if r.kind === 'list'}
       <label class="lab">Une forme par ligne : ancienne = moderne. Variantes séparées par « / ».
         <textarea class="field field-serif" rows="5" value={r.list ?? ''} onchange={(e) => set({ list: val(e) })} placeholder="meſme = même"></textarea>
@@ -127,16 +121,7 @@
       <label class="chk"><input type="checkbox" checked={r.final !== false} onchange={(e) => set({ final: (e.target as HTMLInputElement).checked ? undefined : false })} /><span>Formes définitives : les règles placées après ne modifient plus les mots de cette liste.</span></label>
     {:else}
       <p class="note">Un mot qui ne diffère d'une forme moderne que par ses accents reçoit cette forme (« premiere » → « première »). Un mot qui existe tel quel n'est jamais modifié.</p>
-      <p class="note">{a.lexiconName ? 'Lexique : ' + a.lexiconName + ' (' + a.lexicon.size.toLocaleString('fr-FR') + ' formes).' : 'Aucun lexique chargé : chargez-en un depuis Ouvrir… › Lexique.'}</p>
-    {/if}
-
-    {#if r.kind !== 'lex'}
-      <div class="kicker">Majuscules et minuscules</div>
-      <div role="group" aria-label="Casse" class="segs">
-        <button type="button" class="seg" aria-pressed={r.cs !== 'exact'} onclick={() => set({ cs: undefined })}>Indifférentes</button>
-        <button type="button" class="seg" aria-pressed={r.cs === 'exact'} onclick={() => set({ cs: 'exact' })}>Respecter la casse</button>
-      </div>
-      <p class="note">{r.cs === 'exact' ? 'Seule la forme écrite exactement ainsi est touchée ; le remplacement est écrit tel quel.' : 'La règle trouve aussi les majuscules ; la casse du mot est gardée (Eſt → Est).'}</p>
+      <p class="note">{a.lexiconName ? 'Lexique : ' + a.lexiconName + ' (' + a.lexicon.size.toLocaleString('fr-FR') + ' formes).' : 'Aucun lexique chargé : voir l’onglet Profils, à gauche.'}</p>
     {/if}
 
     {#if hasVariants}
@@ -148,28 +133,6 @@
       <p class="note">{r.choice === 'each' ? 'Chaque mot attend votre choix avant d’être appliqué.' : 'La première forme est proposée ; vous pouvez en choisir une autre mot par mot.'}</p>
     {/if}
 
-    <div class="two">
-      <label class="lab">Catégorie
-        <select class="field" value={r.cat ?? 'Graphie'} onchange={(e) => set({ cat: val(e) })}>
-          {#each CATS as c (c)}<option value={c}>{c}</option>{/each}
-        </select>
-      </label>
-      <label class="lab">Nom (facultatif)<input class="field" type="text" value={r.name ?? ''} onchange={(e) => set({ name: val(e) || undefined })} placeholder={autoLabel(r)} /></label>
-    </div>
-  {/if}
-
-  <div class="kicker">Ordre d'application</div>
-  <div class="btns">
-    <button type="button" class="btn" disabled={idx <= 0} onclick={() => a.moveEdit(-1)}><Icon name="up" size={14} />Plus tôt</button>
-    <button type="button" class="btn" disabled={idx < 0 || idx >= nRules - 1} onclick={() => a.moveEdit(1)}><Icon name="down" size={14} />Plus tard</button>
-  </div>
-  <p class="note">Position {idx + 1} sur {nRules}. Les règles s'appliquent dans l'ordre de la liste.</p>
-  {#if a.editImpact.length}
-    <p class="note warn">Mots déjà traités dont la forme change avec cette version de la règle (ou ce déplacement) : enregistrer valide ces changements.</p>
-    {#each a.editImpact.slice(0, 8) as o (o.orig + o.was + o.now)}
-      <div class="grp serif">{o.orig} : <span class="muted">{o.was}</span> → <strong>{o.now}</strong> <span class="n">×{o.n}</span></div>
-    {/each}
-    {#if a.editImpact.length > 8}<p class="note">… et {a.editImpact.length - 8} autre(s) forme(s).</p>{/if}
   {/if}
 
   <div class="kicker">Effet sur le texte</div>
@@ -191,6 +154,67 @@
   {#if live?.fixed}<p class="note">{live.fixed} mot(s) fixé(s) par une liste de formes définitives placée plus haut.</p>{/if}
   {#if live?.skipped}<p class="note">{live.skipped} mot(s) corrigé(s) à la main : non touchés.</p>{/if}
 
+  {#if a.editImpact.length}
+    <p class="note warn">Mots déjà traités dont la forme change avec cette version de la règle (ou ce déplacement) : enregistrer valide ces changements.</p>
+    {#each a.editImpact.slice(0, 8) as o (o.orig + o.was + o.now)}
+      <div class="grp serif">{o.orig} : <span class="muted">{o.was}</span> → <strong>{o.now}</strong> <span class="n">×{o.n}</span></div>
+    {/each}
+    {#if a.editImpact.length > 8}<p class="note">… et {a.editImpact.length - 8} autre(s) forme(s).</p>{/if}
+  {/if}
+
+  <details class="opts" bind:open={optsOpen}>
+    <summary>Options{#if optSummary.length}<span class="note"> · {optSummary.join(' · ')}</span>{/if}</summary>
+    <div class="optbody">
+    {#if !locked}
+    {#if r.kind === 'sub'}
+    <div class="kicker">Position dans le mot</div>
+    <div role="group" aria-label="Position dans le mot" class="segs">
+      {#each POS as o (o.v)}
+        <button type="button" class="seg" aria-pressed={(r.pos ?? 'any') === o.v} onclick={() => set({ pos: o.v })}>{o.label}</button>
+      {/each}
+    </div>
+    {#if r.pos === 'word'}
+      <p class="note">Le mot entier est remplacé : l'entourage ne compte pas.</p>
+    {:else}
+      <div class="two">
+        <label class="lab">Précédé de
+          <select class="field" value={r.before ?? 'any'} onchange={(e) => set({ before: val(e) as Context })}>
+            <option value="any">Peu importe</option><option value="v">Une voyelle</option><option value="c">Une consonne</option>
+          </select>
+        </label>
+        <label class="lab">Suivi de
+          <select class="field" value={r.after ?? 'any'} onchange={(e) => set({ after: val(e) as Context })}>
+            <option value="any">Peu importe</option><option value="v">Une voyelle</option><option value="c">Une consonne</option>
+          </select>
+        </label>
+      </div>
+    {/if}
+    {/if}
+    {#if r.kind !== 'lex'}
+      <div class="kicker">Majuscules et minuscules</div>
+      <div role="group" aria-label="Casse" class="segs">
+        <button type="button" class="seg" aria-pressed={r.cs !== 'exact'} onclick={() => set({ cs: undefined })}>Indifférentes</button>
+        <button type="button" class="seg" aria-pressed={r.cs === 'exact'} onclick={() => set({ cs: 'exact' })}>Respecter la casse</button>
+      </div>
+      <p class="note">{r.cs === 'exact' ? 'Seule la forme écrite exactement ainsi est touchée ; le remplacement est écrit tel quel.' : 'La règle trouve aussi les majuscules ; la casse du mot est gardée (Eſt → Est).'}</p>
+    {/if}
+
+    <div class="two">
+      <label class="lab">Catégorie
+        <select class="field" value={r.cat ?? 'Graphie'} onchange={(e) => set({ cat: val(e) })}>
+          {#each CATS as c (c)}<option value={c}>{c}</option>{/each}
+        </select>
+      </label>
+      <label class="lab">Nom (facultatif)<input class="field" type="text" value={r.name ?? ''} onchange={(e) => set({ name: val(e) || undefined })} placeholder={autoLabel(r)} /></label>
+    </div>
+    {/if}
+
+  <div class="kicker">Ordre d'application</div>
+  <div class="btns">
+    <button type="button" class="btn" disabled={idx <= 0} onclick={() => a.moveEdit(-1)}><Icon name="up" size={14} />Plus tôt</button>
+    <button type="button" class="btn" disabled={idx < 0 || idx >= nRules - 1} onclick={() => a.moveEdit(1)}><Icon name="down" size={14} />Plus tard</button>
+  </div>
+  <p class="note">Position {idx + 1} sur {nRules}. Les règles s'appliquent dans l'ordre de la liste.</p>
   <div class="kicker">Exceptions</div>
   {#if !(r.exc ?? []).length}
     <p class="note">Aucune exception.</p>
@@ -235,6 +259,9 @@
   {/if}
   {#if check.bad}<p class="note bad">{check.bad} vérification(s) en échec : la règle ne fait pas ce que ses exemples annoncent.</p>{/if}
 
+    </div>
+  </details>
+
   {#if applied}<p class="note">Déjà appliquée à {applied.toLocaleString('fr-FR')} mot(s).</p>{/if}
   <div class="btns save">
     {#if !locked}<button type="button" class="btn-primary" disabled={cantSave} onclick={() => a.saveEdit()}>{ed.isNew ? 'Créer la règle' : 'Enregistrer'}</button>{/if}
@@ -265,4 +292,8 @@
   .x:hover { background: var(--seg); color: var(--ink); }
   .add { display: flex; gap: 6px; }
   .save { margin-top: 12px; }
+  .opts { margin-top: 12px; border-top: 1px solid var(--line-2); padding-top: 8px; }
+  .opts summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-2); min-height: 32px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .opts summary .note { font-weight: 400; }
+  .optbody { display: flex; flex-direction: column; gap: 8px; padding-bottom: 4px; }
 </style>

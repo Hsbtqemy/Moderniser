@@ -51,16 +51,17 @@ Les mots sont regroupés par forme d'origine et par décisions prises ; chaque c
 
 Le code est dans [`src/app`](src/app) (Svelte 5). `npm run dev` lance l'atelier ; `npm run build` produit un site statique dans `dist/`, qui s'ouvre sans serveur d'application (GitHub Pages, Huma-Num ou un simple dossier).
 
-- **Trois colonnes.** À gauche, en onglets : les règles (portée, liste dans l'ordre d'application, nombre d'occurrences), le plan (sections et blocs relus), les profils et le lexique. Au centre, l'original verrouillé et la version modernisée, bloc à bloc. À droite, le volet de travail. Les volets latéraux se replient.
+- **Peu de réglages à l'arrivée.** L'accueil propose d'ouvrir son texte ou d'essayer l'exemple (texte et règles chargés ensemble). Tant qu'aucune règle n'existe, le volet de droite donne les premiers pas. La partie du texte travaillée, la navigation dans les propositions, la relecture et le journal n'apparaissent qu'une fois utiles ; la légende et les raccourcis sont derrière le bouton « ? » ; dans l'éditeur de règle, tout ce qui dépasse « remplacer… par… » est replié dans « Options » (ouvertes d'emblée si la règle en utilise).
+- **Trois colonnes.** À gauche, en onglets : les règles (partie du texte travaillée, liste dans l'ordre d'application, nombre d'occurrences), le plan (sections et blocs relus), les profils et le lexique. Au centre, l'original verrouillé et la version modernisée, bloc à bloc. À droite, le volet de travail. Les volets latéraux se replient.
 - **Aperçu avant application.** Un clic sur une règle montre ses changements dans la portée choisie (texte entier, section, paragraphe) : surlignés dans le texte, listés avec leur contexte, à cocher ou décocher, variantes à choisir mot par mot. Rien ne s'applique sans « Appliquer ».
 - **Fiche du mot.** Un clic sur un mot : son parcours (chaque règle qui l'a changé), les propositions des règles (ici, ou partout), les autres formes du lexique, la correction à la main. Après une correction, l'atelier propose la même ailleurs, avec aperçu.
 - **Éditeur de règle.** L'effet s'affiche dans le texte pendant l'écriture ; formes à exclure, exceptions, exemples et contre-exemples vérifiés, ordre d'application, et mots déjà traités dont la forme changerait. Les règles d'un profil partagé sont verrouillées : on les copie dans le texte pour les modifier, ou on les désactive pour ce texte.
-- **Relecture et navigation.** Bloc relu ou à revoir (s'il a changé depuis), filtre « non relus seulement », recherche (le s long est trouvé par « s »), proposition suivante et précédente.
+- **Relecture et navigation.** Bloc relu (bouton « Relu ? » au survol du bloc, ou <kbd>R</kbd>) ou à revoir (s'il a changé depuis), filtre « non relus seulement », recherche (le s long est trouvé par « s »), proposition suivante et précédente.
 - **Clavier.** <kbd>J</kbd> / <kbd>K</kbd> proposition suivante / précédente, <kbd>A</kbd> appliquer ici, <kbd>1</kbd>–<kbd>9</kbd> choisir une variante, <kbd>R</kbd> marquer le bloc relu, <kbd>/</kbd> rechercher.
 - **Enregistrement.** Le travail s'enregistre seul dans le navigateur et reprend à la prochaine ouverture ; « Enregistrer le projet » le télécharge dans un fichier. Le journal garde chaque opération et permet de l'annuler.
 - **Gros textes.** Seuls les blocs visibles sont dans la page. Sur 443 000 mots, chaque action prend moins d'une seconde et demie (voir [`docs/volumetrie.md`](docs/volumetrie.md)).
 
-Pour essayer : Ouvrir… › Texte › « Essayer avec un extrait de Descartes », puis Profils › « Charger l'exemple ».
+Pour essayer : « Essayer avec un exemple » sur la page d'accueil.
 
 ## Le lexique fourni
 
@@ -69,7 +70,7 @@ La règle d'accents s'appuie sur un lexique du français moderne, fourni avec l'
 - **Formes** : dictionnaire Grammalecte 7.7, « classique » (celui de LibreOffice). Chaque entrée est fléchie avec ses suffixes, chaque forme est vérifiée par Hunspell, puis on garde les formes en minuscules faites de lettres seulement : 431 086 formes.
 - **Ordre des variantes** : dans une même clé sans accents, la forme la plus fréquente d'après Lexique 3.83 vient en premier (*des* : des, dès, dés ; *pres* : près, prés). Dans la comparaison faite sur FreEM (avec les formes de Lexique 3), la variante la plus fréquente était la bonne dans environ 9 cas sur 10 ; l'expert choisit toujours.
 - **Comportement** : un mot qui existe tel quel n'est jamais touché (*a*, *des*, *ou* restent des formes correctes : leurs cas se traitent par des règles de liste ou à variantes) ; un mot qui ne diffère d'une forme moderne que par ses accents la reçoit en proposition (*aprés* → *après*, *premiere* → *première*, *cét* → *cet*).
-- **Autre lexique** : Ouvrir… › Lexique accepte un fichier texte, une forme par ligne (ou compressé). Il reste dans le navigateur ; Profils › « Revenir au lexique fourni » le retire.
+- **Autre lexique** : Ouvrir… › Autres imports › lexique accepte un fichier texte, une forme par ligne (ou compressé). Il reste dans le navigateur ; Profils › « Revenir au lexique fourni » le retire.
 
 Pour reconstruire le fichier (il faut Python 3 et Hunspell) :
 

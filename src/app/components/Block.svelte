@@ -108,6 +108,9 @@
   .side { flex: none; width: 58px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
   .lab { font-size: 12px; color: var(--muted); padding-top: 4px; white-space: nowrap; }
   .rev { margin-top: 4px; min-height: 26px; padding: 0 6px; border-radius: 6px; font-size: 11px; font-weight: 600; white-space: nowrap; border: 1px solid var(--field); background: #fff; color: var(--muted); }
+  /* « Relu ? » n'encombre pas le texte : il apparaît au survol, au clavier et sur le bloc courant */
+  .rev:not(.done):not(.again) { opacity: 0; }
+  .blk:hover .rev, .blk.cur .rev, .rev:focus-visible { opacity: 1; }
   .rev.done { border-color: #9ccbaf; background: var(--green-bg); color: var(--green); }
   .rev.again { border-color: #e3bc7a; background: var(--again-bg); color: var(--again); }
   .txt { margin: 0; font-family: var(--serif); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; flex: 1; }

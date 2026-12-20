@@ -1,6 +1,21 @@
 <script lang="ts">
   import { atelier as a } from '../state.svelte';
   import { contextOf } from '../../io';
+  import { EXAMPLE_PROFILE } from '../sample';
+
+  const nRules = $derived.by(() => {
+    void a.rev;
+    return a.engine?.ruleDefs.length ?? 0;
+  });
+  let err = $state('');
+  function loadExample() {
+    err = '';
+    try {
+      if (!a.profils.some((p) => p.id === EXAMPLE_PROFILE.profil.id)) a.adoptProfile(EXAMPLE_PROFILE, null);
+    } catch (x) {
+      err = (x as Error).message;
+    }
+  }
 
   const PAGE = 150;
   let shownN = $state(PAGE);
@@ -43,8 +58,17 @@
 </script>
 
 <div class="pv">
-  {#if !pv}
-    <p class="note">Choisissez une portée puis une règle : ses changements s'affichent ici, à cocher avant d'être appliqués. Cliquez sur un mot du texte modernisé pour ouvrir sa fiche.</p>
+  {#if !pv && !nRules}
+    <h2 class="h2">Premiers pas</h2>
+    <ol class="steps">
+      <li><strong>Écrire une règle</strong>, par exemple «&nbsp;ſ&nbsp;» remplacé par «&nbsp;s&nbsp;» : bouton <em>Nouvelle règle</em> à gauche. Ou <button type="button" class="btn-link" onclick={loadExample}>charger les règles d'exemple</button>.</li>
+      <li><strong>Vérifier l'aperçu</strong> : chaque changement proposé s'affiche ici, avec son contexte. Décochez ceux qui ne conviennent pas.</li>
+      <li><strong>Appliquer</strong> : seuls les changements cochés passent dans la version modernisée. Tout reste annulable.</li>
+    </ol>
+    <p class="note">Un mot se corrige aussi à la main : cliquez dessus dans la colonne de droite du texte.</p>
+    {#if err}<p class="note bad">{err}</p>{/if}
+  {:else if !pv}
+    <p class="note">Cliquez sur une règle à gauche : ses changements s'affichent ici, à cocher avant d'être appliqués. Cliquez sur un mot du texte modernisé pour le corriger à la main.</p>
   {:else}
     <div class="label serif">{pv.label}</div>
     <div class="note">{pv.kind === 'rule' ? a.scopeName(pv.scope) : 'Autres occurrences'} · {nSel.toLocaleString('fr-FR')} changement(s) retenu(s) sur {rows.length.toLocaleString('fr-FR')}</div>
@@ -98,6 +122,8 @@
 </div>
 
 <style>
+  .steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+  .steps strong { color: var(--ink); font-weight: 600; }
   .pv { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
   .label { font-size: 18px; }
   .tools { display: flex; gap: 12px; }

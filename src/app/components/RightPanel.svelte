@@ -15,7 +15,7 @@
 
 <div class={["right", { wide: !a.engine }]} aria-label="Volet de travail">
   {#if a.side?.kind === 'open'}
-    <OpenPanel />
+    {#key a.side.tab}<OpenPanel />{/key}
   {:else if a.side?.kind === 'export'}
     <ExportPanel />
   {:else if a.edit}
@@ -34,13 +34,17 @@
     </section>
   {/if}
 
-  {#if a.engine && !a.side}
+  <!-- pendant l'écriture d'une règle ou sur la fiche d'un mot, rien à dire tant qu'aucun aperçu n'est ouvert -->
+  {#if a.engine && !a.side && !((a.edit || a.sel !== null) && !a.preview && !(a.tab === 'journal' && nOps))}
     <section class="work">
-      <div role="group" aria-label="Panneau" class="segs">
-        <button type="button" class="seg" aria-pressed={a.tab === 'apercu'} onclick={() => (a.tab = 'apercu')}>Aperçu</button>
-        <button type="button" class="seg" aria-pressed={a.tab === 'journal'} onclick={() => (a.tab = 'journal')}>Journal · {nOps}</button>
-      </div>
-      {#if a.tab === 'apercu'}<Preview />{:else}<Journal />{/if}
+      <!-- le journal n'apparaît qu'une fois quelque chose appliqué -->
+      {#if nOps}
+        <div role="group" aria-label="Panneau" class="segs">
+          <button type="button" class="seg" aria-pressed={a.tab === 'apercu'} onclick={() => (a.tab = 'apercu')}>Aperçu</button>
+          <button type="button" class="seg" aria-pressed={a.tab === 'journal'} onclick={() => (a.tab = 'journal')}>Journal · {nOps}</button>
+        </div>
+      {/if}
+      {#if a.tab === 'journal' && nOps}<Journal />{:else}<Preview />{/if}
     </section>
   {/if}
 </div>
