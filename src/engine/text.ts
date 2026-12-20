@@ -9,13 +9,42 @@
 
 export type Role = 'head' | 'p' | 'quote' | 'l' | 'note';
 
+/** Passage mis en forme dans un bloc : [début, fin) en caractères, et ses marques (b gras, i italique, s exposant). */
+export interface FormatSpan {
+  from: number;
+  to: number;
+  f: string;
+}
+
+/** Caractère qui marque un appel de note dans le texte d'un bloc. Il ne fait partie d'aucun mot. */
+export const NOTE_CALL = '\uE000';
+
 export interface Block {
   role: Role;
   /** Niveau de titre (1, 2, 3) pour role = 'head'. */
   level?: number;
   /** Numéro de note pour role = 'note'. */
   n?: number;
+  /** Style du document d'origine (« Titre 1 », « Citation »…). */
+  style?: string;
+  /** Texte du bloc ; chaque appel de note y est marqué par NOTE_CALL. */
   text: string;
+  /** Passages mis en forme (absents : texte sans mise en forme). */
+  spans?: FormatSpan[];
+  /** Numéros des notes appelées dans le bloc, dans l'ordre des NOTE_CALL. */
+  calls?: number[];
+}
+
+/** Marques de mise en forme de chaque caractère d'un passage [start, start + len) du bloc. */
+export function formatAt(block: Block, start: number, len: number): string[] {
+  const out = new Array<string>(len).fill('');
+  if (!block.spans) return out;
+  const end = start + len;
+  for (const s of block.spans) {
+    if (s.to <= start || s.from >= end) continue;
+    for (let i = Math.max(s.from, start); i < Math.min(s.to, end); i++) out[i - start] = s.f;
+  }
+  return out;
 }
 
 export interface Token {

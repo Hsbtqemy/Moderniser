@@ -1,0 +1,114 @@
+/**
+ * Autres exports : mots en attente (tableau), rapport de modernisation,
+ * texte brut modernisé.
+ */
+
+import type { Engine, Scope } from '../engine';
+import type { TextMeta } from './import';
+import { blockLabels, blocksInScope } from './walk';
+
+/** Mot que les règles proposent de changer et que l'expert n'a pas encore tranché. */
+export interface PendingRow {
+  w: number;
+  block: number;
+  label: string;
+  orig: string;
+  current: string;
+  proposals: string;
+  rule: string;
+  choiceRequired: boolean;
+  context: string;
+}
+
+/** Contexte d'un mot : quelques mots avant et après, le mot entre crochets. */
+export function contextOf(engine: Engine, w: number, span = 6): string {
+  const doc = engine.doc;
+  const ti = doc.wordToken[w];
+  const b = doc.wordBlock[w];
+  const [t0, t1] = doc.blockTokens[b];
+  const txt = (a: number, z: number) =>
+    doc.tokens
+      .slice(Math.max(t0, a), Math.min(t1, z))
+      .map((t) => t.text)
+      .join('')
+      .replace(/\uE000/g, '');
+  return (txt(ti - span, ti) + '[' + doc.tokens[ti].text + ']' + txt(ti + 1, ti + 1 + span)).trim();
+}
+
+export function pendingRows(engine: Engine, scope: Scope = 'all'): PendingRow[] {
+  const labels = blockLabels(engine.doc);
+  const rows: PendingRow[] = [];
+  for (const r of engine.rules) {
+    if (r.off) continue;
+    for (const it of engine.candidates(r.id, scope).items) {
+      const block = engine.doc.wordBlock[it.w];
+      rows.push({
+        w: it.w,
+        block,
+        label: labels[block],
+        orig: engine.orig(it.w),
+        current: it.before,
+        proposals: it.forms.join(' / '),
+        rule: r.label,
+        choiceRequired: it.each,
+        context: contextOf(engine, it.w),
+      });
+    }
+  }
+  return rows.sort((a, b) => a.w - b.w);
+}
+
+/** Tableau des mots en attente, séparé par des tabulations (s'ouvre dans un tableur). */
+export function exportPendingTsv(rows: PendingRow[]): string {
+  const c = (s: string) => String(s).replace(/[\t\n]/g, ' ');
+  const head = ['Bloc', 'Mot (original)', 'Forme actuelle', 'Proposition(s)', 'Règle', 'Choix requis', 'Contexte'];
+  return [head.join('\t')]
+    .concat(rows.map((r) => [r.label, r.orig, r.current, r.proposals, r.rule, r.choiceRequired ? 'oui' : 'non', r.context].map(c).join('\t')))
+    .join('\n');
+}
+
+/** Rapport de modernisation : règles dans l'ordre, nombre de mots touchés, bilan. */
+export function exportReport(engine: Engine, meta: TextMeta, opts: { profileNames?: ReadonlyMap<string, string>; date?: Date } = {}): string {
+  const st = engine.stats();
+  const applied = new Map<string, number>();
+  for (let w = 0; w < engine.wordCount; w++) for (const id of engine.decisionsOf(w).keys()) applied.set(id, (applied.get(id) ?? 0) + 1);
+  const profs = [...new Set(engine.rules.map((r) => r.def.prof).filter((x): x is string => !!x))];
+  const name = (id: string) => opts.profileNames?.get(id) ?? id;
+  const lines = [
+    'RAPPORT DE MODERNISATION',
+    '',
+    'Texte : ' + meta.title,
+    'Date : ' + (opts.date ?? new Date()).toLocaleDateString('fr-FR'),
+    'Profils : ' + (profs.length ? profs.map(name).join(', ') : '—'),
+    '',
+    'Règles, dans l’ordre d’application :',
+  ];
+  engine.rules.forEach((r, i) => {
+    const prof = r.def.prof ? ' — ' + name(r.def.prof) : '';
+    lines.push('  ' + (i + 1) + '. ' + r.label + prof + (r.off ? ' — désactivée dans ce texte' : ' — appliquée à ' + (applied.get(r.id) ?? 0) + ' mot(s)'));
+  });
+  const pending = engine.wordsWithPropositions().length;
+  lines.push(
+    '',
+    'Mots modernisés par les règles : ' + st.modified + ' sur ' + st.words,
+    'Corrections manuelles : ' + st.manual,
+    'Mots avec propositions non tranchées : ' + pending,
+  );
+  return lines.join('\n');
+}
+
+/** Texte modernisé brut : un bloc par paragraphe, notes à la fin. */
+export function exportPlainText(engine: Engine, scope: Scope = 'all'): string {
+  const doc = engine.doc;
+  const inScope = blocksInScope(doc, scope);
+  const body: string[] = [];
+  const notes: string[] = [];
+  doc.blocks.forEach((b, i) => {
+    if (!inScope.has(i)) return;
+    let calls = 0;
+    const text = engine.blockText(i).replace(/\uE000/g, () => '[' + (b.calls?.[calls++] ?? '') + ']');
+    if (b.role === 'note') notes.push(b.n + '. ' + text);
+    else body.push(text);
+  });
+  return body.join('\n\n') + (notes.length ? '\n\n---\n\n' + notes.join('\n') : '') + '\n';
+}

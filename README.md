@@ -17,7 +17,7 @@ Le cahier des charges et la maquette ont été rédigés avec Claude (documents 
 | Étape | Contenu | État |
 |---|---|---|
 | 1 | Moteur : règles, décisions, journal, tests et volumétrie | fait |
-| 2 | Import (docx, odt, TEI, texte) et export (TEI, Word, projet, profil), avec la structure du texte | à faire |
+| 2 | Import (docx, odt, TEI, texte) et export (TEI, Word, projet, profil), avec la structure du texte | fait |
 | 3 | Interface, reprise de la maquette | à faire |
 | 4 | Lexique : Grammalecte, variantes classées par les fréquences de Lexique 3 | à faire |
 | 5 | Essai sur le texte réel, ajustements | à faire |
@@ -44,6 +44,37 @@ Quelques points de fonctionnement :
 ### Volumétrie
 
 Les mots sont regroupés par forme d'origine et par décisions prises ; chaque calcul est fait une fois par groupe. Sur le corpus FreEM complet (443 000 mots, environ 1 500 pages), voir [`docs/volumetrie.md`](docs/volumetrie.md) : chaque opération prend moins d'une demi-seconde.
+
+## Import et export
+
+Le code est dans [`src/io`](src/io). Tout se fait dans le navigateur ; rien n'est envoyé ailleurs.
+
+**Import.** Word (`.docx`), OpenDocument (`.odt`), TEI (`.xml`), texte brut (`.txt`).
+
+- La structure est reprise : titres et leur niveau, paragraphes, citations, vers, notes de bas de page rattachées à leur appel.
+- La mise en forme utile est gardée : italique, gras, exposant (*M^r^*), y compris à l'intérieur d'un mot.
+- Chaque style du document reçoit un rôle (titre 1 à 3, paragraphe, citation, vers, ou ignoré) ; le rôle est deviné d'après le nom du style et l'expert le corrige. Un paragraphe court entièrement en gras est signalé : c'est souvent un titre sans style.
+- Un rapport d'import liste les blocs, les mots, les notes, les caractères anciens trouvés (ſ, &, voyelles tildées…) et les points à vérifier (deux sortes d'apostrophes, mises en forme non reprises).
+
+**Export.**
+
+| Export | Contenu |
+|---|---|
+| TEI, un fichier | Chaque mot changé en `<choice><orig>…</orig><reg>…</reg></choice>` ; `type` dit d'où vient la forme (règle, correction manuelle, variante choisie, forme conservée) et `ana` renvoie aux règles appliquées, listées dans l'en-tête. |
+| TEI, deux fichiers | Transcription de l'original et version modernisée, séparées. |
+| Word | Version modernisée, transcription de l'original, ou version comparée : chaque changement est une révision Word que l'on peut accepter ou refuser. Styles Word (Titre 1 à 3, Citation, Vers), vraies notes de bas de page. |
+| Mots en attente | Tableau (tabulations, s'ouvre dans un tableur) : mot, propositions, règle, contexte. |
+| Rapport | Règles dans l'ordre, mots touchés par chacune, bilan. |
+| Texte brut | Version modernisée, notes à la fin. |
+
+Tous les exports peuvent se limiter à une portée (une section, un paragraphe) ; les notes suivent le paragraphe qui les appelle.
+
+**Fichiers de travail.**
+
+- Le **fichier de projet** garde le texte importé, les règles, les décisions, les corrections, le journal et la relecture. Au rechargement, une empreinte vérifie que les décisions portent bien sur ce texte.
+- Le **fichier de profil** transporte un jeu de règles d'un texte à l'autre. Recharger une nouvelle version d'un profil montre d'abord ce qui change (règles ajoutées, modifiées dans leur effet ou leur seule description, retirées) ; les mots déjà traités dont la forme changerait gardent leur forme, marqués « conservée ».
+
+Les tests relisent chaque export par l'import (même texte, même structure) et ouvrent le fichier Word dans pandoc.
 
 ## Utilisation
 

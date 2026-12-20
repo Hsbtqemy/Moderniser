@@ -72,6 +72,8 @@ export interface ChainStep {
   from: string;
   to: string;
   label: string;
+  /** Règle qui a fait ce changement (absente pour une correction à la main). */
+  ruleId?: string;
 }
 
 export interface OpEntry {
@@ -156,7 +158,11 @@ const CACHE_LIMIT = 400_000;
 
 export class Engine {
   readonly doc: Doc;
-  private lexicon: Lexicon;
+  private lex: Lexicon;
+
+  get lexicon(): Lexicon {
+    return this.lex;
+  }
   private defs: RuleDef[] = [];
   private compiled: CompiledRule[] = [];
   private ruleIndex = new Map<string, number>();
@@ -174,7 +180,7 @@ export class Engine {
 
   constructor(doc: Doc, defs: RuleDef[] = [], lexicon: Lexicon = EMPTY_LEXICON) {
     this.doc = doc;
-    this.lexicon = lexicon;
+    this.lex = lexicon;
     const n = doc.wordForm.length;
     this.dec = new Array(n);
     this.sig = new Array<string>(n).fill('');
@@ -193,14 +199,14 @@ export class Engine {
 
   /** Remplace la liste des règles (ordre compris). Les décisions déjà prises sont gardées. */
   setRules(defs: RuleDef[], lexicon?: Lexicon): void {
-    if (lexicon) this.lexicon = lexicon;
+    if (lexicon) this.lex = lexicon;
     const ids = new Set<string>();
     for (const d of defs) {
       if (ids.has(d.id)) throw new Error('Identifiant de règle en double : ' + d.id);
       ids.add(d.id);
     }
     this.defs = defs.slice();
-    this.compiled = this.defs.map((d) => compileRule(d, this.lexicon));
+    this.compiled = this.defs.map((d) => compileRule(d, this.lex));
     this.ruleIndex = new Map(this.compiled.map((r, i) => [r.id, i]));
     this.cache.clear();
   }
@@ -525,7 +531,7 @@ export class Engine {
     const steps: ChainStep[] = [];
     const dec = this.dec[w];
     const res = runChain(this.orig(w), this.compiled, (r) => dec?.get(r.id) ?? null, (r, a, b, lk) => {
-      if (!lk && a !== b) steps.push({ from: a, to: b, label: r.label });
+      if (!lk && a !== b) steps.push({ from: a, to: b, label: r.label, ruleId: r.id });
     });
     const m = this.manualMap.get(w);
     if (m && m.text !== res.w) {
@@ -533,6 +539,13 @@ export class Engine {
       steps.push({ from: res.w, to: m.text, label });
     }
     return steps;
+  }
+
+  /** Règles qui ont effectivement changé le mot, dans l'ordre. */
+  appliedRuleIds(w: number): string[] {
+    return this.chain(w)
+      .map((s) => s.ruleId)
+      .filter((x): x is string => !!x);
   }
 
   // ---------------------------------------------------------------- décisions
