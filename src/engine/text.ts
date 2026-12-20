@@ -47,15 +47,16 @@ export function formatAt(block: Block, start: number, len: number): string[] {
   return out;
 }
 
-export interface Token {
-  text: string;
-  word: boolean;
-  block: number;
-}
-
 export interface Doc {
   blocks: Block[];
-  tokens: Token[];
+  /**
+   * Jetons (mots et passages entre les mots), gardés sous forme compacte :
+   * début dans le texte du bloc, bloc, mot ou non. Le texte d'un jeton se lit
+   * avec tokenText().
+   */
+  tokStart: Int32Array;
+  tokBlock: Int32Array;
+  tokWord: Uint8Array;
   /** Pour chaque mot (dans l'ordre du texte), l'indice de son jeton. */
   wordToken: Int32Array;
   /** Pour chaque mot, l'indice de sa forme d'origine dans `forms`. */
@@ -81,8 +82,20 @@ export function tokenize(text: string): Array<{ text: string; word: boolean }> {
     .map((x) => ({ text: x, word: IS_WORD.test(x) }));
 }
 
+/** Nombre de jetons du texte. */
+export const tokenCount = (doc: Doc) => doc.tokStart.length;
+
+/** Texte d'un jeton. */
+export function tokenText(doc: Doc, i: number): string {
+  const b = doc.tokBlock[i];
+  const end = i + 1 < doc.tokStart.length && doc.tokBlock[i + 1] === b ? doc.tokStart[i + 1] : doc.blocks[b].text.length;
+  return doc.blocks[b].text.slice(doc.tokStart[i], end);
+}
+
 export function buildDoc(blocks: Block[]): Doc {
-  const tokens: Token[] = [];
+  const ts: number[] = [];
+  const tb: number[] = [];
+  const tw: number[] = [];
   const wt: number[] = [];
   const wf: number[] = [];
   const wb: number[] = [];
@@ -93,7 +106,8 @@ export function buildDoc(blocks: Block[]): Doc {
 
   blocks.forEach((b, bi) => {
     const start = wt.length;
-    const tStart = tokens.length;
+    const tStart = ts.length;
+    let off = 0;
     for (const tk of tokenize(b.text)) {
       if (tk.word) {
         let id = formIds.get(tk.text);
@@ -102,19 +116,24 @@ export function buildDoc(blocks: Block[]): Doc {
           forms.push(tk.text);
           formIds.set(tk.text, id);
         }
-        wt.push(tokens.length);
+        wt.push(ts.length);
         wf.push(id);
         wb.push(bi);
       }
-      tokens.push({ text: tk.text, word: tk.word, block: bi });
+      ts.push(off);
+      tb.push(bi);
+      tw.push(tk.word ? 1 : 0);
+      off += tk.text.length;
     }
     blockWords.push([start, wt.length]);
-    blockTokens.push([tStart, tokens.length]);
+    blockTokens.push([tStart, ts.length]);
   });
 
   return {
     blocks,
-    tokens,
+    tokStart: Int32Array.from(ts),
+    tokBlock: Int32Array.from(tb),
+    tokWord: Uint8Array.from(tw),
     wordToken: Int32Array.from(wt),
     wordForm: Int32Array.from(wf),
     wordBlock: Int32Array.from(wb),

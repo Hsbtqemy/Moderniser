@@ -235,8 +235,8 @@ export class Engine {
   }
 
   /** Forme obtenue par les règles appliquées (sans la correction à la main). */
-  ruleForm(w: number, extra?: { ruleId: string; vi: number }): string {
-    const extras = extra ? new Map([[extra.ruleId, extra.vi]]) : undefined;
+  ruleForm(w: number, extra?: { ruleId: string; vi: number } | ReadonlyMap<string, number>): string {
+    const extras = !extra ? undefined : extra instanceof Map ? new Map(extra) : new Map([[(extra as { ruleId: string }).ruleId, (extra as { vi: number }).vi]]);
     return this.compute(this.doc.wordForm[w], this.dec[w], this.sig[w], extras).w;
   }
 
@@ -248,11 +248,15 @@ export class Engine {
 
   /** Texte modernisé d'un bloc. */
   blockText(b: number): string {
-    const toks = this.doc.tokens;
-    const [t0, t1] = this.doc.blockTokens[b];
-    let w = this.doc.blockWords[b][0];
+    const doc = this.doc;
+    const text = doc.blocks[b].text;
+    const [t0, t1] = doc.blockTokens[b];
+    let w = doc.blockWords[b][0];
     let out = '';
-    for (let i = t0; i < t1; i++) out += toks[i].word ? this.form(w++) : toks[i].text;
+    for (let i = t0; i < t1; i++) {
+      if (doc.tokWord[i]) out += this.form(w++);
+      else out += text.slice(doc.tokStart[i], i + 1 < t1 ? doc.tokStart[i + 1] : text.length);
+    }
     return out;
   }
 
@@ -634,6 +638,33 @@ export class Engine {
     const manual: ManualEntry = { text, kind };
     this.setManualEntry(w, manual);
     return this.record({ type: 'manual', label: 'Correction manuelle', entries: [{ w, prevManual, manual }] });
+  }
+
+  /** Même correction sur plusieurs mots, en une seule opération du journal. */
+  setManualMany(words: readonly number[], text: string, kind: ManualEntry['kind'] = 'manual', label = 'Correction manuelle'): Op {
+    const entries: OpEntry[] = [];
+    for (const w of words) {
+      const prevManual = this.manualMap.get(w);
+      if (prevManual && prevManual.text === text && prevManual.kind === kind) continue;
+      const manual: ManualEntry = { text, kind };
+      this.setManualEntry(w, manual);
+      entries.push({ w, prevManual, manual });
+    }
+    return this.record({ type: 'manual', label, entries });
+  }
+
+  /** Mots sur lesquels une règle a été appliquée. */
+  wordsWithDecision(ruleId: string): number[] {
+    const out: number[] = [];
+    for (let w = 0; w < this.dec.length; w++) if (this.dec[w]?.has(ruleId)) out.push(w);
+    return out;
+  }
+
+  /** Mots qui portent au moins une décision ou une correction (leur forme dépend des règles retenues). */
+  treatedWords(): number[] {
+    const out: number[] = [];
+    for (let w = 0; w < this.wordCount; w++) if (this.dec[w]?.size || this.manualMap.has(w)) out.push(w);
+    return out;
   }
 
   /** Retire la correction à la main d'un mot : il reprend la forme des règles. */

@@ -10,20 +10,40 @@ Mesures du moteur sur le corpus **FreEM Norm** complet : 90 textes du XVIe au XV
 
 | Opération | Temps |
 |---|---|
-| Chargement du lexique | 213 ms |
-| Découpage du texte | 529 ms |
-| Nombre de candidats de chaque règle (11 règles) | 345 ms |
-| Aperçu « ſ → s » (58 742 occurrences) | 83 ms |
-| Application de « ſ → s » à toutes ses occurrences | 279 ms |
-| Nombre de candidats après application | 239 ms |
-| Aperçu « accents par lexique » après 5 règles (15 936 occurrences, dont 2 903 à variantes) | 341 ms |
+| Chargement du lexique | 275 ms |
+| Découpage du texte | 626 ms |
+| Nombre de candidats de chaque règle (11 règles) | 501 ms |
+| Aperçu « ſ → s » (58 742 occurrences) | 109 ms |
+| Application de « ſ → s » à toutes ses occurrences | 338 ms |
+| Nombre de candidats après application | 308 ms |
+| Aperçu « accents par lexique » après 5 règles (15 936 occurrences, dont 2 903 à variantes) | 448 ms |
 | Fiche d'un mot (propositions et parcours) | < 1 ms |
-| Mots ayant une proposition (navigation, 30 910 mots) | 114 ms |
-| Texte modernisé complet | 267 ms |
-| Enregistrement de l'état (2,8 Mo) | 74 ms |
-| Reprise de l'état | 182 ms |
+| Mots ayant une proposition (navigation, 30 910 mots) | 123 ms |
+| Texte modernisé complet | 263 ms |
+| Enregistrement de l'état (2,8 Mo) | 103 ms |
+| Reprise de l'état | 162 ms |
 
-Mémoire : environ 410 Mo de tas avec ce lexique. C'est le point à améliorer à l'étape 3, en rangeant les jetons du texte de façon plus compacte.
+Les temps varient d'un passage à l'autre de 20 à 30 % sur cette machine partagée.
+
+**Mémoire** : 110 Mo de tas gardés par le texte, le lexique et le moteur, après ramasse-miettes (mesure faite avec `--expose-gc`, ce que fait `npm run bench`). Le premier chiffre publié, 410 Mo, comptait aussi les objets temporaires des mesures. Depuis, les jetons du texte sont rangés dans des tableaux compacts (début, bloc, mot ou non) au lieu d'un objet par jeton : le texte découpé passe de 66 Mo à 6 Mo.
+
+## Dans l'interface
+
+Mesures dans Chromium (sans écran), sur le même corpus ouvert comme fichier texte, avec le profil d'exemple :
+
+| Action | Temps |
+|---|---|
+| Lecture et vérification du fichier | 0,9 s |
+| Ouverture du texte | 0,8 s |
+| Aperçu « ſ → s » | 0,4 s |
+| Application à toutes les occurrences | 0,5 s |
+| Proposition suivante (J) | < 0,1 s |
+| Appliquer ici (A) | 0,3 s |
+| Recherche dans tout le texte | 0,5 s |
+| Modification d'une règle dans l'éditeur, effet affiché | 0,7 s |
+| Reprise du travail au rechargement de la page | 1,6 s |
+
+Tas JavaScript de la page : environ 105 Mo. Seuls les blocs visibles sont dans la page (liste virtuelle) ; le défilement reste immédiat.
 
 ## Comment c'est obtenu
 

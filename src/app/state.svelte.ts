@@ -1,0 +1,798 @@
+/**
+ * État de l'atelier.
+ *
+ * Le moteur n'est pas réactif : après chaque changement, `rev` augmente et les
+ * valeurs dérivées (compteurs, propositions, blocs affichés) sont recalculées.
+ */
+
+import {
+  compileRule,
+  docFingerprint,
+  EMPTY_LEXICON,
+  Engine,
+  formsOf,
+  Lexicon,
+  sectionRange,
+  type CandidateResult,
+  type RuleDef,
+  type Scope,
+} from '../engine';
+import {
+  applyProfileUpdate,
+  blockLabels,
+  docFromSource,
+  loadProject,
+  planProfileUpdate,
+  readProfile,
+  runsText,
+  saveProject,
+  type ProfileFile,
+  type ProfileInfo,
+  type ProfileUpdatePlan,
+  type SourceBlock,
+  type TextMeta,
+} from '../io';
+import { get, put } from './storage';
+
+export type ScopeSel = 'all' | `s${number}` | number;
+export type LeftTab = 'regles' | 'plan' | 'profils';
+export type SidePanel = null | { kind: 'open' } | { kind: 'export' };
+
+export const TEXT_PROFILE: ProfileInfo = { id: 'texte', nom: 'Ce texte' };
+
+export const CATS = ['Lettres ramistes et s long', 'Abréviations', 'Accents', 'Graphie', 'Morphologie', 'Segmentation', 'Ponctuation', 'Majuscules'];
+
+export interface Preview {
+  kind: 'rule';
+  ruleId: string;
+  label: string;
+  scope: ScopeSel;
+  result: CandidateResult;
+  excluded: Set<number>;
+  choices: Map<number, number>;
+}
+
+/** Même correction proposée pour les autres occurrences d'une forme. */
+export interface ManualPreview {
+  kind: 'manual';
+  label: string;
+  text: string;
+  words: number[];
+  excluded: Set<number>;
+}
+
+export interface Edit {
+  /** Identifiant de la règle (une nouvelle règle reçoit le sien à l'ouverture). */
+  id: string;
+  isNew: boolean;
+  r: RuleDef;
+  /** Règles telles qu'avant l'ouverture de l'éditeur. */
+  saved: RuleDef[];
+  /** Forme de chaque mot traité avant l'ouverture, pour montrer l'effet des changements. */
+  base: Map<number, string>;
+}
+
+const short = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1).trim() + '…' : t);
+const norm = (w: string) =>
+  w
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ſ/g, 's');
+
+const PROJECT_KEY = 'projet';
+const LEXICON_KEY = 'lexique';
+
+export class Atelier {
+  // ------------------------------------------------------------ texte et moteur
+  engine = $state.raw<Engine | null>(null);
+  meta = $state.raw<TextMeta>({ title: '', file: 'texte' });
+  blocs = $state.raw<SourceBlock[]>([]);
+  profils = $state.raw<ProfileInfo[]>([TEXT_PROFILE]);
+  lexicon = $state.raw<Lexicon>(EMPTY_LEXICON);
+  lexiconName = $state('');
+  /** Augmente à chaque changement du moteur. */
+  rev = $state(0);
+
+  // ------------------------------------------------------------ interface
+  leftOpen = $state(true);
+  rightOpen = $state(true);
+  leftTab = $state<LeftTab>('regles');
+  side = $state<SidePanel>(null);
+  tab = $state<'apercu' | 'journal'>('apercu');
+  scope = $state<ScopeSel>('all');
+  cur = $state(0);
+  sel = $state<number | null>(null);
+  hov = $state<{ w: number; x: number; y: number } | null>(null);
+  preview = $state.raw<Preview | ManualPreview | null>(null);
+  edit = $state.raw<Edit | null>(null);
+  sug = $state.raw<{ w: number; orig: string; text: string; words: number[] } | null>(null);
+  reviewed = $state.raw<Map<number, string>>(new Map());
+  onlyTodo = $state(false);
+  showProps = $state(true);
+  q = $state('');
+  saveNote = $state('');
+  notice = $state('');
+  /** Demande de défilement vers un bloc (lue par la vue du texte). */
+  scrollReq = $state.raw<{ b: number; w?: number; n: number } | null>(null);
+
+  private seq = 1;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // ------------------------------------------------------------ valeurs dérivées
+
+  get doc() {
+    return this.engine?.doc ?? null;
+  }
+
+  labels = $derived(this.engine ? blockLabels(this.engine.doc) : []);
+
+  heads = $derived.by(() => {
+    const d = this.doc;
+    if (!d) return [] as number[];
+    const out: number[] = [];
+    d.blocks.forEach((b, i) => b.role === 'head' && out.push(i));
+    return out;
+  });
+
+  engineScope = $derived.by((): Scope => this.toEngineScope(this.scope));
+
+  counts = $derived.by(() => {
+    void this.rev;
+    return this.engine ? this.engine.counts(this.engineScope) : new Map<string, number>();
+  });
+
+  stats = $derived.by(() => {
+    void this.rev;
+    return this.engine ? this.engine.stats() : { words: 0, modified: 0, manual: 0, groups: 0 };
+  });
+
+  /** Mots qui ont une proposition, dans l'ordre du texte, et un repère par mot. */
+  props = $derived.by(() => {
+    void this.rev;
+    const e = this.engine;
+    if (!e) return { list: [] as number[], has: new Uint8Array(0) };
+    const list = e.wordsWithPropositions();
+    const has = new Uint8Array(e.wordCount);
+    for (const w of list) has[w] = 1;
+    return { list, has };
+  });
+
+  /** Mots en attente dans l'aperçu ou dans l'éditeur : forme affichée, ou null si une variante reste à choisir. */
+  pending = $derived.by(() => {
+    void this.rev;
+    const m = new Map<number, { after: string; title: string }>();
+    const pv = this.preview;
+    if (pv?.kind === 'rule') {
+      for (const it of pv.result.items) {
+        if (pv.excluded.has(it.w)) continue;
+        const c = pv.choices.get(it.w) ?? (it.each ? null : 0);
+        m.set(it.w, c === null ? { after: it.before, title: 'À choisir : ' + it.forms.join(' / ') } : { after: it.forms[c] ?? it.after, title: 'Aperçu : ' + it.before + ' → ' + (it.forms[c] ?? it.after) });
+      }
+    } else if (pv?.kind === 'manual') {
+      for (const w of pv.words) if (!pv.excluded.has(w)) m.set(w, { after: pv.text, title: 'Aperçu : ' + this.engine!.form(w) + ' → ' + pv.text });
+    } else if (this.edit && this.engine?.rule(this.edit.id)) {
+      for (const it of this.liveEdit?.items ?? []) m.set(it.w, { after: it.forms.join(' / '), title: 'Règle en cours d’écriture : ' + it.before + ' → ' + it.forms.join(' / ') });
+    }
+    return m;
+  });
+
+  /** Candidats de la règle en cours d'écriture, sur tout le texte. */
+  liveEdit = $derived.by(() => {
+    void this.rev;
+    const e = this.engine;
+    const ed = this.edit;
+    if (!e || !ed || !e.rule(ed.id)) return null;
+    return e.candidates(ed.id);
+  });
+
+  /** État de relecture de chaque bloc relu : 'done' ou 'again' (modifié depuis). */
+  review = $derived.by(() => {
+    void this.rev;
+    const e = this.engine;
+    const out = new Map<number, 'done' | 'again'>();
+    if (!e) return out;
+    for (const [b, txt] of this.reviewed) out.set(b, e.blockText(b) === txt ? 'done' : 'again');
+    return out;
+  });
+
+  /** Blocs affichés, dans l'ordre (tous, ou seulement les non relus). */
+  shown = $derived.by(() => {
+    const d = this.doc;
+    if (!d) return [] as number[];
+    const all = d.blocks.map((_, i) => i);
+    if (!this.onlyTodo) return all;
+    const rv = this.review;
+    return all.filter((b) => rv.get(b) !== 'done');
+  });
+
+  /** Résultats de la recherche : mots dont la forme d'origine ou modernisée contient le texte cherché. */
+  matches = $derived.by(() => {
+    void this.rev;
+    const e = this.engine;
+    const qn = norm(this.q.trim());
+    if (!e || qn.length < 2) return [] as number[];
+    const d = e.doc;
+    const formHit = d.forms.map((f) => norm(f).includes(qn));
+    const memo = new Map<string, boolean>();
+    const out: number[] = [];
+    for (let w = 0; w < e.wordCount; w++) {
+      if (formHit[d.wordForm[w]]) {
+        out.push(w);
+        continue;
+      }
+      const f = e.form(w);
+      let hit = memo.get(f);
+      if (hit === undefined) memo.set(f, (hit = norm(f).includes(qn)));
+      if (hit) out.push(w);
+    }
+    return out;
+  });
+
+  matchSet = $derived(new Set(this.matches));
+
+  // ------------------------------------------------------------ portée
+
+  toEngineScope(s: ScopeSel): Scope {
+    const d = this.doc;
+    if (!d || s === 'all') return 'all';
+    if (typeof s === 'string') return sectionRange(d, +s.slice(1));
+    return { from: s, to: s };
+  }
+
+  sectionOf(b: number): number {
+    const d = this.doc;
+    if (!d) return -1;
+    for (let i = b; i >= 0; i--) if (d.blocks[i]?.role === 'head') return i;
+    return -1;
+  }
+
+  blockPlain(b: number): string {
+    return (this.doc?.blocks[b]?.text ?? '').replace(/\uE000/g, '');
+  }
+
+  scopeName(s: ScopeSel): string {
+    if (s === 'all') return 'Texte entier';
+    if (typeof s === 'string') return 'Section · ' + short(this.blockPlain(+s.slice(1)), 28);
+    return this.labels[s] ?? '?';
+  }
+
+  scopes = $derived.by(() => {
+    const out: Array<{ v: ScopeSel; label: string }> = [{ v: 'all', label: 'Texte entier' }];
+    const d = this.doc;
+    if (!d) return out;
+    const h = this.sectionOf(this.cur);
+    if (h >= 0) out.push({ v: `s${h}`, label: this.scopeName(`s${h}`) });
+    if (d.blocks[this.cur] && d.blocks[this.cur].role !== 'head') out.push({ v: this.cur, label: this.labels[this.cur] });
+    if (!out.some((x) => x.v === this.scope)) out.push({ v: this.scope, label: this.scopeName(this.scope) });
+    return out;
+  });
+
+  setScope(s: ScopeSel) {
+    this.scope = s;
+    if (this.preview?.kind === 'rule') this.openPreview(this.preview.ruleId);
+  }
+
+  // ------------------------------------------------------------ changements
+
+  /** À appeler après chaque changement du moteur. */
+  touch(save = true) {
+    this.rev++;
+    if (save) this.scheduleSave();
+  }
+
+  profileName(id: string | undefined): string {
+    if (!id || id === 'texte') return 'Ce texte';
+    return this.profils.find((p) => p.id === id)?.nom ?? id;
+  }
+
+  isLocked(r: RuleDef): boolean {
+    return !!r.prof && r.prof !== 'texte';
+  }
+
+  // ------------------------------------------------------------ ouverture d'un texte, d'un projet
+
+  newProject(blocs: SourceBlock[], meta: TextMeta, rules: RuleDef[] = [], profils: ProfileInfo[] = [TEXT_PROFILE]) {
+    const doc = docFromSource(blocs);
+    this.reset();
+    this.blocs = blocs;
+    this.meta = meta;
+    this.profils = profils.some((p) => p.id === 'texte') ? profils : [...profils, TEXT_PROFILE];
+    this.engine = new Engine(doc, rules, this.lexicon);
+    this.cur = doc.blocks.findIndex((b) => b.role !== 'head');
+    if (this.cur < 0) this.cur = 0;
+    this.touch();
+  }
+
+  openProject(data: unknown) {
+    const l = loadProject(data, this.lexicon);
+    this.reset();
+    this.blocs = l.blocs;
+    this.meta = l.meta;
+    this.profils = l.profils.some((p) => p.id === 'texte') ? l.profils : [...l.profils, TEXT_PROFILE];
+    this.engine = l.engine;
+    const rel = l.relecture as { relus?: Array<[number, string]>; cur?: number } | undefined;
+    this.reviewed = new Map(rel?.relus ?? []);
+    this.cur = rel?.cur ?? Math.max(0, l.engine.doc.blocks.findIndex((b) => b.role !== 'head'));
+    for (const r of l.engine.ruleDefs) {
+      const n = Number(/^t(\d+)$/.exec(r.id)?.[1] ?? 0);
+      if (n >= this.seq) this.seq = n + 1;
+    }
+    this.touch(false);
+    this.scrollTo(this.cur);
+  }
+
+  private reset() {
+    this.preview = null;
+    this.edit = null;
+    this.sel = null;
+    this.hov = null;
+    this.sug = null;
+    this.reviewed = new Map();
+    this.scope = 'all';
+    this.q = '';
+    this.side = null;
+    this.notice = '';
+  }
+
+  projectData() {
+    const e = this.engine;
+    if (!e) return null;
+    return saveProject(e, { meta: this.meta, blocs: this.blocs }, this.profils, { relus: [...this.reviewed], cur: this.cur });
+  }
+
+  private scheduleSave() {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => void this.saveNow(), 600);
+  }
+
+  async saveNow() {
+    const data = this.projectData();
+    if (!data) return;
+    try {
+      await put(PROJECT_KEY, JSON.stringify(data));
+      this.saveNote = 'Enregistré dans ce navigateur à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    } catch {
+      this.saveNote = 'Enregistrement automatique impossible : pensez à télécharger le projet';
+    }
+  }
+
+  async restore(): Promise<boolean> {
+    try {
+      const lex = await get<{ name: string; words: string[] }>(LEXICON_KEY);
+      if (lex) {
+        this.lexicon = new Lexicon(lex.words);
+        this.lexiconName = lex.name;
+      }
+      const raw = await get<string>(PROJECT_KEY);
+      if (!raw) return false;
+      this.openProject(JSON.parse(raw));
+      this.saveNote = 'Travail repris là où il en était';
+      return true;
+    } catch (err) {
+      this.notice = 'Le travail enregistré dans ce navigateur n’a pas pu être repris : ' + (err as Error).message;
+      return false;
+    }
+  }
+
+  async setLexicon(name: string, words: string[]) {
+    this.lexicon = new Lexicon(words);
+    this.lexiconName = name;
+    if (this.engine) {
+      this.engine.setRules([...this.engine.ruleDefs], this.lexicon);
+      this.touch();
+    }
+    try {
+      await put(LEXICON_KEY, { name, words });
+    } catch {
+      /* le lexique sera à recharger */
+    }
+  }
+
+  // ------------------------------------------------------------ profils
+
+  planProfile(data: unknown): { plan: ProfileUpdatePlan | null; file: ProfileFile } {
+    const file = readProfile(data);
+    const e = this.engine;
+    if (!e || !this.profils.some((p) => p.id === file.profil.id)) return { plan: null, file };
+    return { plan: planProfileUpdate(e, file), file };
+  }
+
+  /** Charge un profil : nouveau, il s'ajoute avant les règles du texte ; déjà chargé, il est mis à jour. */
+  adoptProfile(file: ProfileFile, plan: ProfileUpdatePlan | null) {
+    const e = this.engine;
+    if (!e) return;
+    this.closeEdit();
+    if (plan) {
+      applyProfileUpdate(e, plan);
+      this.profils = this.profils.map((p) => (p.id === file.profil.id ? file.profil : p));
+    } else {
+      const ids = new Set(e.ruleDefs.map((r) => r.id));
+      const clash = file.regles.find((r) => ids.has(r.id));
+      if (clash) throw new Error('La règle « ' + clash.id + ' » existe déjà dans ce projet.');
+      const rules = [...e.ruleDefs];
+      const firstText = rules.findIndex((r) => !r.prof || r.prof === 'texte');
+      rules.splice(firstText < 0 ? rules.length : firstText, 0, ...file.regles);
+      e.setRules(rules);
+      this.profils = [...this.profils.filter((p) => p.id !== 'texte'), file.profil, TEXT_PROFILE];
+    }
+    this.preview = null;
+    this.touch();
+  }
+
+  // ------------------------------------------------------------ aperçu d'une règle
+
+  openPreview(ruleId: string) {
+    const e = this.engine;
+    if (!e) return;
+    const r = e.rule(ruleId);
+    if (!r) return;
+    const keep = this.preview?.kind === 'rule' && this.preview.ruleId === ruleId ? this.preview : null;
+    this.preview = {
+      kind: 'rule',
+      ruleId,
+      label: r.label,
+      scope: this.scope,
+      result: e.candidates(ruleId, this.engineScope),
+      excluded: keep ? keep.excluded : new Set(),
+      choices: keep ? keep.choices : new Map(),
+    };
+    this.tab = 'apercu';
+    this.rightOpen = true;
+    this.side = null;
+  }
+
+  togglePreviewItem(w: number) {
+    const pv = this.preview;
+    if (!pv) return;
+    const ex = new Set(pv.excluded);
+    if (ex.has(w)) ex.delete(w);
+    else ex.add(w);
+    this.preview = { ...pv, excluded: ex } as typeof pv;
+  }
+
+  setAllPreview(on: boolean) {
+    const pv = this.preview;
+    if (!pv) return;
+    const ex = new Set<number>();
+    if (!on) for (const w of pv.kind === 'rule' ? pv.result.items.map((x) => x.w) : pv.words) ex.add(w);
+    this.preview = { ...pv, excluded: ex } as typeof pv;
+  }
+
+  choosePreview(w: number, vi: number) {
+    const pv = this.preview;
+    if (pv?.kind !== 'rule') return;
+    const ch = new Map(pv.choices);
+    ch.set(w, vi);
+    const ex = new Set(pv.excluded);
+    ex.delete(w);
+    this.preview = { ...pv, choices: ch, excluded: ex };
+  }
+
+  previewSelected(): number {
+    const pv = this.preview;
+    if (!pv) return 0;
+    if (pv.kind === 'manual') return pv.words.filter((w) => !pv.excluded.has(w)).length;
+    return pv.result.items.filter((it) => !pv.excluded.has(it.w) && (!it.each || pv.choices.has(it.w))).length;
+  }
+
+  applyPreview() {
+    const e = this.engine;
+    const pv = this.preview;
+    if (!e || !pv) return;
+    if (pv.kind === 'rule') {
+      e.applyCandidates(pv.result, { excluded: pv.excluded, choices: pv.choices, scopeLabel: this.scopeName(pv.scope) });
+    } else {
+      e.setManualMany(
+        pv.words.filter((w) => !pv.excluded.has(w)),
+        pv.text,
+        'manual',
+        'Correction manuelle étendue',
+      );
+    }
+    this.preview = null;
+    this.touch();
+  }
+
+  discardPreview() {
+    this.preview = null;
+  }
+
+  // ------------------------------------------------------------ mots
+
+  select(w: number) {
+    const d = this.doc;
+    if (!d) return;
+    this.sel = w;
+    this.cur = d.wordBlock[w];
+    this.hov = null;
+    this.edit && this.closeEdit();
+    this.side = null;
+    this.sug = null;
+    this.rightOpen = true;
+  }
+
+  closeSel() {
+    this.sel = null;
+  }
+
+  applyHere(w: number, ruleId: string, vi = 0) {
+    const e = this.engine;
+    if (!e) return;
+    e.apply(ruleId, [{ w, vi }], { scopeLabel: this.labels[e.doc.wordBlock[w]] + ' · un mot' });
+    this.touch();
+  }
+
+  /** Applique ici toutes les propositions du mot, dans l'ordre des règles (premières variantes). */
+  applyAllHere(w: number) {
+    const e = this.engine;
+    if (!e) return;
+    for (let i = 0; i < 20; i++) {
+      const p = e.propositions(w)[0];
+      if (!p) break;
+      e.apply(p.ruleId, [{ w, vi: 0 }], { scopeLabel: this.labels[e.doc.wordBlock[w]] + ' · un mot' });
+    }
+    this.touch();
+  }
+
+  setManual(w: number, text: string, kind: 'manual' | 'variant' = 'manual') {
+    const e = this.engine;
+    if (!e) return;
+    const t = text.trim();
+    if (!t || t === e.form(w)) return;
+    e.setManual(w, t, kind);
+    // proposer la même correction ailleurs
+    const fid = e.doc.wordForm[w];
+    const others: number[] = [];
+    for (let x = 0; x < e.wordCount; x++) if (x !== w && e.doc.wordForm[x] === fid && !e.manual(x) && e.form(x) !== t) others.push(x);
+    this.sug = others.length ? { w, orig: e.orig(w), text: t, words: others } : null;
+    this.touch();
+  }
+
+  restoreOrig(w: number) {
+    const e = this.engine;
+    if (!e) return;
+    const m = e.manual(w);
+    if (m && e.ruleForm(w) === e.orig(w)) e.clearManual(w);
+    else e.setManual(w, e.orig(w));
+    this.touch();
+  }
+
+  clearManual(w: number) {
+    const e = this.engine;
+    if (!e) return;
+    e.clearManual(w);
+    this.touch();
+  }
+
+  previewSuggestion() {
+    const s = this.sug;
+    if (!s) return;
+    this.preview = { kind: 'manual', label: '« ' + s.orig + ' » → « ' + s.text + ' » ailleurs', text: s.text, words: s.words, excluded: new Set() };
+    this.sug = null;
+    this.sel = null;
+    this.tab = 'apercu';
+  }
+
+  // ------------------------------------------------------------ navigation
+
+  scrollTo(b: number, w?: number) {
+    this.scrollReq = { b, w, n: (this.scrollReq?.n ?? 0) + 1 };
+  }
+
+  goTo(b: number) {
+    this.cur = b;
+    if (this.onlyTodo && this.review.get(b) === 'done') this.onlyTodo = false;
+    this.scrollTo(b);
+  }
+
+  /** Mot suivant (ou précédent) d'une liste, à partir du mot choisi ou du bloc courant. */
+  private step(list: number[], dir: 1 | -1): number | null {
+    if (!list.length || !this.doc) return null;
+    const from = this.sel ?? (dir === 1 ? this.doc.blockWords[this.cur]?.[0] - 1 : this.doc.blockWords[this.cur]?.[0]) ?? -1;
+    if (dir === 1) return list.find((w) => w > from) ?? list[0];
+    for (let i = list.length - 1; i >= 0; i--) if (list[i] < from) return list[i];
+    return list[list.length - 1];
+  }
+
+  jump(kind: 'prop' | 'match', dir: 1 | -1) {
+    const w = this.step(kind === 'prop' ? this.props.list : this.matches, dir);
+    if (w === null || !this.doc) return;
+    const b = this.doc.wordBlock[w];
+    if (this.onlyTodo && this.review.get(b) === 'done') this.onlyTodo = false;
+    this.select(w);
+    this.scrollTo(b, w);
+  }
+
+  posIn(list: number[]): number {
+    return this.sel === null ? -1 : list.indexOf(this.sel);
+  }
+
+  // ------------------------------------------------------------ relecture
+
+  toggleReviewed(b: number) {
+    const e = this.engine;
+    if (!e) return;
+    const m = new Map(this.reviewed);
+    if (this.review.get(b) === 'done') m.delete(b);
+    else m.set(b, e.blockText(b));
+    this.reviewed = m;
+    this.cur = b;
+    this.scheduleSave();
+  }
+
+  // ------------------------------------------------------------ éditeur de règle
+
+  openEdit(id: string | null, init?: Partial<RuleDef>) {
+    const e = this.engine;
+    if (!e) return;
+    if (this.edit) this.closeEdit();
+    const saved = e.ruleDefs.map((r) => ({ ...r }));
+    const base = new Map<number, string>();
+    for (const w of e.treatedWords()) base.set(w, e.form(w));
+    let r: RuleDef;
+    let isNew = false;
+    if (id) {
+      const found = saved.find((x) => x.id === id);
+      if (!found) return;
+      r = { ...found };
+    } else {
+      isNew = true;
+      r = { id: 't' + this.seq++, prof: 'texte', kind: 'sub', cat: 'Graphie', from: '', to: '', ...init };
+      // une nouvelle règle entre en fin de liste
+      e.setRules([...saved, r]);
+    }
+    this.edit = { id: r.id, isNew, r, saved, base };
+    this.preview = null;
+    this.sel = null;
+    this.side = null;
+    this.rightOpen = true;
+    this.touch(false);
+  }
+
+  /** Modifie la règle en cours d'écriture : son effet s'affiche aussitôt dans le texte. */
+  patchEdit(patch: Partial<RuleDef>) {
+    const e = this.engine;
+    const ed = this.edit;
+    if (!e || !ed) return;
+    const r: RuleDef = { ...ed.r, ...patch };
+    for (const k of Object.keys(r) as Array<keyof RuleDef>) if (r[k] === undefined) delete r[k];
+    this.edit = { ...ed, r };
+    e.setRules(e.ruleDefs.map((x) => (x.id === ed.id ? r : x)));
+    this.touch(false);
+  }
+
+  moveEdit(dir: -1 | 1) {
+    const e = this.engine;
+    const ed = this.edit;
+    if (!e || !ed) return;
+    const list = [...e.ruleDefs];
+    const i = list.findIndex((x) => x.id === ed.id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    e.setRules(list);
+    this.touch(false);
+  }
+
+  editIndex(): number {
+    return this.engine?.ruleDefs.findIndex((x) => x.id === this.edit?.id) ?? -1;
+  }
+
+  /** Mots déjà traités dont la forme change avec la règle telle qu'elle est écrite (ou déplacée). */
+  editImpact = $derived.by(() => {
+    void this.rev;
+    const e = this.engine;
+    const ed = this.edit;
+    if (!e || !ed) return [] as Array<{ orig: string; was: string; now: string; n: number }>;
+    const g = new Map<string, { orig: string; was: string; now: string; n: number }>();
+    for (const [w, was] of ed.base) {
+      const now = e.form(w);
+      if (now === was) continue;
+      const orig = e.orig(w);
+      const k = orig + '\u0001' + was + '\u0001' + now;
+      const x = g.get(k);
+      if (x) x.n++;
+      else g.set(k, { orig, was, now, n: 1 });
+    }
+    return [...g.values()].sort((a, b) => b.n - a.n);
+  });
+
+  /** Vérifie les exemples et contre-exemples de la règle en cours d'écriture. */
+  checkExamples(r: RuleDef) {
+    const c = compileRule({ ...r, off: false }, this.lexicon);
+    const ex = (r.ex ?? []).map((x) => {
+      const forms = formsOf(c, x.a, x.a);
+      const ok = forms.includes(x.b);
+      return { ...x, ok, got: forms.join(' / ') };
+    });
+    const cex = (r.cex ?? []).map((w) => {
+      const forms = formsOf(c, w, w);
+      const ok = forms.every((f) => f === w);
+      return { w, ok, got: forms.filter((f) => f !== w).join(' / ') };
+    });
+    return { ex, cex, bad: ex.filter((x) => !x.ok).length + cex.filter((x) => !x.ok).length };
+  }
+
+  saveEdit() {
+    const e = this.engine;
+    const ed = this.edit;
+    if (!e || !ed) return;
+    const id = ed.id;
+    this.edit = null;
+    this.touch();
+    this.openPreview(id);
+  }
+
+  closeEdit() {
+    const e = this.engine;
+    const ed = this.edit;
+    if (!e || !ed) return;
+    e.setRules(ed.saved);
+    this.edit = null;
+    this.touch(false);
+  }
+
+  deleteEdit() {
+    const e = this.engine;
+    const ed = this.edit;
+    if (!e || !ed) return;
+    if (!ed.isNew && e.wordsWithDecision(ed.id).length) return;
+    e.setRules(ed.saved.filter((x) => x.id !== ed.id));
+    this.edit = null;
+    this.touch();
+  }
+
+  /** Règle d'un profil partagé : copie dans « Ce texte », placée juste après ; l'originale est désactivée ici. */
+  copyToText() {
+    const e = this.engine;
+    const ed = this.edit;
+    if (!e || !ed) return;
+    const src = ed.saved.find((x) => x.id === ed.id);
+    if (!src) return;
+    const copy: RuleDef = { ...src, id: 't' + this.seq++, prof: 'texte', off: false };
+    delete copy.off;
+    const list = ed.saved.map((x) => (x.id === src.id ? { ...x, off: true } : x));
+    list.splice(list.findIndex((x) => x.id === src.id) + 1, 0, copy);
+    e.setRules(list);
+    this.edit = { ...ed, id: copy.id, isNew: true, r: copy };
+    this.touch(false);
+  }
+
+  /** Désactive (ou réactive) dans ce texte une règle de profil. */
+  toggleOff() {
+    const e = this.engine;
+    const ed = this.edit;
+    if (!e || !ed) return;
+    const off = !ed.r.off;
+    const saved = ed.saved.map((x) => (x.id === ed.id ? { ...x, off: off || undefined } : x));
+    const r = { ...ed.r, off: off || undefined };
+    e.setRules(e.ruleDefs.map((x) => (x.id === ed.id ? r : x)));
+    this.edit = { ...ed, r, saved };
+    this.touch();
+  }
+
+  // ------------------------------------------------------------ journal
+
+  undo(opId: number) {
+    const e = this.engine;
+    if (!e) return;
+    const res = e.undo(opId);
+    this.notice = res.kept ? res.restored + ' mot(s) remis comme avant ; ' + res.kept + ' laissé(s) tels quels (décidés depuis).' : '';
+    this.touch();
+  }
+
+  // ------------------------------------------------------------ fichier de texte importé
+
+  textTitle = $derived(this.meta.title || 'Sans titre');
+
+  blockRunsText(b: number): string {
+    return runsText(this.blocs[b]?.runs ?? []);
+  }
+
+  fingerprint(): string {
+    return this.engine ? docFingerprint(this.engine.doc) : '';
+  }
+}
+
+export const atelier = new Atelier();

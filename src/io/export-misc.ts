@@ -3,7 +3,7 @@
  * texte brut modernisé.
  */
 
-import type { Engine, Scope } from '../engine';
+import { tokenText, type Engine, type Scope } from '../engine';
 import type { TextMeta } from './import';
 import { blockLabels, blocksInScope } from './walk';
 
@@ -26,13 +26,12 @@ export function contextOf(engine: Engine, w: number, span = 6): string {
   const ti = doc.wordToken[w];
   const b = doc.wordBlock[w];
   const [t0, t1] = doc.blockTokens[b];
-  const txt = (a: number, z: number) =>
-    doc.tokens
-      .slice(Math.max(t0, a), Math.min(t1, z))
-      .map((t) => t.text)
-      .join('')
-      .replace(/\uE000/g, '');
-  return (txt(ti - span, ti) + '[' + doc.tokens[ti].text + ']' + txt(ti + 1, ti + 1 + span)).trim();
+  const txt = (a: number, z: number) => {
+    let s = '';
+    for (let i = Math.max(t0, a); i < Math.min(t1, z); i++) s += tokenText(doc, i);
+    return s.replace(/\uE000/g, '');
+  };
+  return (txt(ti - span, ti) + '[' + tokenText(doc, ti) + ']' + txt(ti + 1, ti + 1 + span)).trim();
 }
 
 export function pendingRows(engine: Engine, scope: Scope = 'all'): PendingRow[] {

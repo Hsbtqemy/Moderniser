@@ -1,19 +1,114 @@
 <script lang="ts">
-  // Interface à venir (étape 3). Cette page sert seulement à vérifier que le moteur se charge.
-  import { Engine, buildDoc, Lexicon, type RuleDef } from './engine';
+  import './app/app.css';
+  import { onMount } from 'svelte';
+  import { atelier as a } from './app/state.svelte';
+  import { download } from './app/storage';
+  import LeftPanel from './app/components/LeftPanel.svelte';
+  import TextView from './app/components/TextView.svelte';
+  import RightPanel from './app/components/RightPanel.svelte';
+  import Welcome from './app/components/Welcome.svelte';
+  import Icon from './app/components/Icon.svelte';
 
-  const doc = buildDoc([{ role: 'p', text: 'LE bon ſens eſt la choſe du monde la mieux partagée' }]);
-  const rules: RuleDef[] = [{ id: 'r1', kind: 'sub', from: 'ſ', to: 's' }];
-  const engine = new Engine(doc, rules, new Lexicon([]));
-  const count = engine.candidates('r1').items.length;
+  let ready = $state(false);
+
+  onMount(async () => {
+    await a.restore();
+    ready = true;
+  });
+
+  function saveFile() {
+    const data = a.projectData();
+    if (!data) return;
+    download(a.meta.file + '.moderniser.json', JSON.stringify(data), 'application/json');
+    void a.saveNow();
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (!a.engine || e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target as HTMLElement;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) {
+      if (e.key === 'Escape') t.blur();
+      return;
+    }
+    const k = e.key;
+    if (k === 'j' || k === 'J') a.jump('prop', 1);
+    else if (k === 'k' || k === 'K') a.jump('prop', -1);
+    else if (k === 'r' || k === 'R') a.toggleReviewed(a.cur);
+    else if (k === '/') {
+      document.getElementById('atelier-q')?.focus();
+    } else if (k === 'Escape') {
+      if (a.hov) a.hov = null;
+      else if (a.sel !== null) a.closeSel();
+    } else if ((k === 'a' || k === 'A') && a.sel !== null) {
+      const p = a.engine.propositions(a.sel)[0];
+      if (p && !p.each) a.applyHere(a.sel, p.ruleId, 0);
+    } else if (/^[1-9]$/.test(k) && a.sel !== null) {
+      const p = a.engine.propositions(a.sel)[0];
+      const vi = +k - 1;
+      if (p && vi < p.forms.length) a.applyHere(a.sel, p.ruleId, vi);
+    } else return;
+    e.preventDefault();
+  }
 </script>
 
-<main>
-  <h1>Moderniser</h1>
-  <p>Le moteur est chargé : la règle « ſ → s » trouve {count} mot(s) dans la phrase d'essai.</p>
-  <p>L'interface arrive à l'étape 3.</p>
-</main>
+<svelte:window onkeydown={onKey} />
+<svelte:head>
+  <title>{a.engine ? a.textTitle + ' · ' : ''}Atelier de modernisation</title>
+</svelte:head>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><Icon name="logo" size={18} /></span>
+      <nav aria-label="Fil d'Ariane" class="crumbs">
+        <span class="muted">Atelier de modernisation</span>
+        {#if a.engine}
+          <Icon name="chevron" size={14} />
+          <h1>{a.textTitle} <span class="sub">{a.stats.words.toLocaleString('fr-FR')} mots</span></h1>
+        {/if}
+      </nav>
+    </div>
+    <div class="actions">
+      {#if a.saveNote}<span class="save"><span class="dot"></span>{a.saveNote}</span>{/if}
+      <button type="button" class="btn-ghost" aria-pressed={a.side?.kind === 'open'} onclick={() => { a.side = a.side?.kind === 'open' ? null : { kind: 'open' }; a.rightOpen = true; }}>Ouvrir…</button>
+      {#if a.engine}
+        <button type="button" class="btn" aria-pressed={a.side?.kind === 'export'} onclick={() => { a.side = a.side?.kind === 'export' ? null : { kind: 'export' }; a.rightOpen = true; }}>Exporter…</button>
+        <button type="button" class="btn-primary" onclick={saveFile}>Enregistrer le projet</button>
+      {/if}
+    </div>
+  </header>
+
+  {#if a.notice}
+    <div class="notice" role="status"><span>{a.notice}</span><button type="button" class="btn-ghost" onclick={() => (a.notice = '')}>Fermer</button></div>
+  {/if}
+
+  <div class="cols">
+    {#if !ready}
+      <p class="loading">Chargement…</p>
+    {:else if !a.engine}
+      <Welcome />
+      {#if a.side}<RightPanel />{/if}
+    {:else}
+      {#if a.leftOpen}<LeftPanel />{/if}
+      <TextView />
+      {#if a.rightOpen}<RightPanel />{/if}
+    {/if}
+  </div>
+</div>
 
 <style>
-  main { font-family: system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; color: #1a1c20; }
+  .app { height: 100vh; display: flex; flex-direction: column; }
+  .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .logo { flex: none; width: 32px; height: 32px; border-radius: 8px; background: var(--blue); color: #fff; display: flex; align-items: center; justify-content: center; }
+  .crumbs { display: flex; align-items: center; gap: 6px; font-size: 14px; min-width: 0; color: var(--faint); }
+  .muted { color: var(--muted); }
+  h1 { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub { font-weight: 400; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .save { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-right: 4px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #2f8f5b; }
+  .notice { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 20px; background: var(--again-bg); color: var(--again); font-size: 13px; border-bottom: 1px solid #e3bc7a; }
+  .cols { flex: 1; min-height: 0; display: flex; align-items: stretch; }
+  .loading { margin: 48px auto; color: var(--muted); }
 </style>

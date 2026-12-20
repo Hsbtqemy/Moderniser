@@ -92,5 +92,12 @@ t('bilan (mots modifiés)', () => engine.stats());
 const state = t('enregistrement de l’état (JSON)', () => JSON.stringify(engine.exportState(docFingerprint(doc)))) as string;
 console.log(`  ${(state.length / 1024 / 1024).toFixed(1)} Mo`);
 t('reprise de l’état', () => new Engine(doc, RULES, lexicon).importState(JSON.parse(state), docFingerprint(doc)));
+// mémoire gardée par le texte et le moteur (après ramasse-miettes si node est lancé avec --expose-gc)
+const gc = (globalThis as { gc?: () => void }).gc;
+if (gc) {
+  gc();
+  gc();
+}
 const mem = process.memoryUsage();
-console.log(`mémoire : ${(mem.heapUsed / 1024 / 1024).toFixed(0)} Mo utilisés (tas), ${(mem.rss / 1024 / 1024).toFixed(0)} Mo au total`);
+console.log(`mémoire : ${(mem.heapUsed / 1024 / 1024).toFixed(0)} Mo utilisés (tas${gc ? ', après ramasse-miettes' : ''}), ${(mem.rss / 1024 / 1024).toFixed(0)} Mo au total`);
+void engine;

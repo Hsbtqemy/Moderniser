@@ -18,7 +18,7 @@ Le cahier des charges et la maquette ont été rédigés avec Claude (documents 
 |---|---|---|
 | 1 | Moteur : règles, décisions, journal, tests et volumétrie | fait |
 | 2 | Import (docx, odt, TEI, texte) et export (TEI, Word, projet, profil), avec la structure du texte | fait |
-| 3 | Interface, reprise de la maquette | à faire |
+| 3 | Interface, reprise de la maquette ; mémoire réduite | fait |
 | 4 | Lexique : Grammalecte, variantes classées par les fréquences de Lexique 3 | à faire |
 | 5 | Essai sur le texte réel, ajustements | à faire |
 
@@ -44,6 +44,21 @@ Quelques points de fonctionnement :
 ### Volumétrie
 
 Les mots sont regroupés par forme d'origine et par décisions prises ; chaque calcul est fait une fois par groupe. Sur le corpus FreEM complet (443 000 mots, environ 1 500 pages), voir [`docs/volumetrie.md`](docs/volumetrie.md) : chaque opération prend moins d'une demi-seconde.
+
+## L'interface
+
+Le code est dans [`src/app`](src/app) (Svelte 5). `npm run dev` lance l'atelier ; `npm run build` produit un site statique dans `dist/`, qui s'ouvre sans serveur d'application (GitHub Pages, Huma-Num ou un simple dossier).
+
+- **Trois colonnes.** À gauche, en onglets : les règles (portée, liste dans l'ordre d'application, nombre d'occurrences), le plan (sections et blocs relus), les profils et le lexique. Au centre, l'original verrouillé et la version modernisée, bloc à bloc. À droite, le volet de travail. Les volets latéraux se replient.
+- **Aperçu avant application.** Un clic sur une règle montre ses changements dans la portée choisie (texte entier, section, paragraphe) : surlignés dans le texte, listés avec leur contexte, à cocher ou décocher, variantes à choisir mot par mot. Rien ne s'applique sans « Appliquer ».
+- **Fiche du mot.** Un clic sur un mot : son parcours (chaque règle qui l'a changé), les propositions des règles (ici, ou partout), les autres formes du lexique, la correction à la main. Après une correction, l'atelier propose la même ailleurs, avec aperçu.
+- **Éditeur de règle.** L'effet s'affiche dans le texte pendant l'écriture ; formes à exclure, exceptions, exemples et contre-exemples vérifiés, ordre d'application, et mots déjà traités dont la forme changerait. Les règles d'un profil partagé sont verrouillées : on les copie dans le texte pour les modifier, ou on les désactive pour ce texte.
+- **Relecture et navigation.** Bloc relu ou à revoir (s'il a changé depuis), filtre « non relus seulement », recherche (le s long est trouvé par « s »), proposition suivante et précédente.
+- **Clavier.** <kbd>J</kbd> / <kbd>K</kbd> proposition suivante / précédente, <kbd>A</kbd> appliquer ici, <kbd>1</kbd>–<kbd>9</kbd> choisir une variante, <kbd>R</kbd> marquer le bloc relu, <kbd>/</kbd> rechercher.
+- **Enregistrement.** Le travail s'enregistre seul dans le navigateur et reprend à la prochaine ouverture ; « Enregistrer le projet » le télécharge dans un fichier. Le journal garde chaque opération et permet de l'annuler.
+- **Gros textes.** Seuls les blocs visibles sont dans la page. Sur 443 000 mots, chaque action prend moins d'une seconde et demie (voir [`docs/volumetrie.md`](docs/volumetrie.md)).
+
+Pour essayer : Ouvrir… › Texte › « Essayer avec un extrait de Descartes », puis Profils › « Charger l'exemple ».
 
 ## Import et export
 

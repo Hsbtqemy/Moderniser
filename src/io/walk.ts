@@ -3,7 +3,7 @@
  * mise en forme), passages entre les mots, appels de note.
  */
 
-import { NOTE_CALL, formatAt, type Doc, type Engine, type ManualEntry, type Scope } from '../engine';
+import { NOTE_CALL, formatAt, tokenText, type Doc, type Engine, type ManualEntry, type Scope } from '../engine';
 import type { Fmt } from './format';
 
 export type Piece =
@@ -19,7 +19,7 @@ export function* pieces(engine: Engine, b: number): Generator<Piece> {
   let off = 0;
   let ci = 0;
   for (let i = t0; i < t1; i++) {
-    const tk = doc.tokens[i];
+    const tk = { text: tokenText(doc, i), word: doc.tokWord[i] === 1 };
     const fa = formatAt(block, off, tk.text.length);
     if (tk.word) {
       yield { kind: 'word', w, orig: tk.text, fin: engine.form(w), fa, manual: engine.manual(w) };
