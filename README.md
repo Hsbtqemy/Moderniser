@@ -10,6 +10,8 @@ L'outil aide un expert à produire la version modernisée d'un texte. Il fait ga
 - **pas d'intelligence artificielle** : les règles sont écrites par l'expert, dans l'outil ;
 - **le texte reste chez l'expert** : l'application tourne dans le navigateur, sans serveur, et le travail s'enregistre dans un fichier.
 
+**En ligne :** https://hsbtqemy.github.io/Moderniser/ (publié à chaque envoi sur `main`). Le texte ouvert ne quitte pas le navigateur.
+
 Le cahier des charges et la maquette ont été rédigés avec Claude (documents privés, à demander au porteur du projet).
 
 ## État d'avancement
