@@ -71,6 +71,8 @@ export interface Edit {
   saved: RuleDef[];
   /** Forme de chaque mot traité avant l'ouverture, pour montrer l'effet des changements. */
   base: Map<number, string>;
+  /** Règles juste après l'ouverture (nouvelle règle comprise), pour savoir si quelque chose a changé. */
+  initial: string;
 }
 
 const short = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1).trim() + '…' : t);
@@ -279,7 +281,44 @@ export class Atelier {
   /** À appeler après chaque changement du moteur. */
   touch(save = true) {
     this.rev++;
+    this.refreshPreview();
     if (save) this.scheduleSave();
+  }
+
+  /** Après un changement, l'aperçu ouvert est recalculé : il ne montre jamais un état dépassé. */
+  private refreshPreview() {
+    const e = this.engine;
+    const pv = this.preview;
+    if (!e || !pv) return;
+    if (pv.kind === 'rule') {
+      if (!e.rule(pv.ruleId)) {
+        this.preview = null;
+        return;
+      }
+      this.preview = { ...pv, result: e.candidates(pv.ruleId, this.toEngineScope(pv.scope)) };
+    } else {
+      const words = pv.words.filter((w) => !e.manual(w) && e.form(w) !== pv.text);
+      this.preview = words.length ? { ...pv, words } : null;
+    }
+  }
+
+  /** La règle en cours d'écriture a-t-elle changé depuis l'ouverture de l'éditeur ? */
+  editDirty(): boolean {
+    const e = this.engine;
+    const ed = this.edit;
+    if (!e || !ed) return false;
+    return JSON.stringify(e.ruleDefs) !== ed.initial;
+  }
+
+  /** Ferme l'éditeur s'il n'a rien à perdre ; sinon prévient et refuse. */
+  private leaveEdit(): boolean {
+    if (!this.edit) return true;
+    if (this.editDirty()) {
+      this.notice = 'Une règle est en cours d’écriture : enregistrez-la ou annulez-la d’abord.';
+      return false;
+    }
+    this.closeEdit();
+    return true;
   }
 
   profileName(id: string | undefined): string {
@@ -392,7 +431,6 @@ export class Atelier {
     this.lexiconBundled = bundled;
     if (this.engine) {
       this.engine.setRules([...this.engine.ruleDefs], lex);
-      if (this.preview?.kind === 'rule') this.openPreview(this.preview.ruleId);
       this.touch(false);
     }
   }
@@ -444,7 +482,7 @@ export class Atelier {
   adoptProfile(file: ProfileFile, plan: ProfileUpdatePlan | null) {
     const e = this.engine;
     if (!e) return;
-    this.closeEdit();
+    if (!this.leaveEdit()) throw new Error('Une règle est en cours d’écriture : enregistrez-la ou annulez-la avant de charger un profil.');
     if (plan) {
       applyProfileUpdate(e, plan);
       this.profils = this.profils.map((p) => (p.id === file.profil.id ? file.profil : p));
@@ -469,6 +507,7 @@ export class Atelier {
     if (!e) return;
     const r = e.rule(ruleId);
     if (!r) return;
+    if (this.edit && this.edit.id !== ruleId && !this.leaveEdit()) return;
     const keep = this.preview?.kind === 'rule' && this.preview.ruleId === ruleId ? this.preview : null;
     this.preview = {
       kind: 'rule',
@@ -545,10 +584,10 @@ export class Atelier {
   select(w: number) {
     const d = this.doc;
     if (!d) return;
+    if (!this.leaveEdit()) return;
     this.sel = w;
     this.cur = d.wordBlock[w];
     this.hov = null;
-    this.edit && this.closeEdit();
     this.side = null;
     this.sug = null;
     this.rightOpen = true;
@@ -668,7 +707,7 @@ export class Atelier {
   openEdit(id: string | null, init?: Partial<RuleDef>) {
     const e = this.engine;
     if (!e) return;
-    if (this.edit) this.closeEdit();
+    if (!this.leaveEdit()) return;
     const saved = e.ruleDefs.map((r) => ({ ...r }));
     const base = new Map<number, string>();
     for (const w of e.treatedWords()) base.set(w, e.form(w));
@@ -684,7 +723,7 @@ export class Atelier {
       // une nouvelle règle entre en fin de liste
       e.setRules([...saved, r]);
     }
-    this.edit = { id: r.id, isNew, r, saved, base };
+    this.edit = { id: r.id, isNew, r, saved, base, initial: JSON.stringify(e.ruleDefs) };
     this.preview = null;
     this.sel = null;
     this.side = null;
@@ -810,7 +849,7 @@ export class Atelier {
     const saved = ed.saved.map((x) => (x.id === ed.id ? { ...x, off: off || undefined } : x));
     const r = { ...ed.r, off: off || undefined };
     e.setRules(e.ruleDefs.map((x) => (x.id === ed.id ? r : x)));
-    this.edit = { ...ed, r, saved };
+    this.edit = { ...ed, r, saved, initial: JSON.stringify(e.ruleDefs) };
     this.touch();
   }
 

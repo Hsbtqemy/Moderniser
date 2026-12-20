@@ -84,6 +84,32 @@ describe('atelier', () => {
     expect(a.preview?.kind).toBe('rule');
   });
 
+  it('éditeur : une règle en cours n’est pas perdue par un clic ailleurs', () => {
+    const a = fresh();
+    a.openEdit(null);
+    a.patchEdit({ from: 'oy', to: 'oi', pos: 'end' });
+    a.select(word(a, 'meſme'));
+    expect(a.edit).not.toBeNull();
+    expect(a.notice).toMatch(/en cours d’écriture/);
+    a.openPreview('ex-s');
+    expect(a.edit?.r.from).toBe('oy');
+    expect(() => a.adoptProfile(EXAMPLE_PROFILE, null)).toThrow();
+    a.closeEdit();
+    a.select(word(a, 'meſme'));
+    expect(a.sel).toBe(word(a, 'meſme'));
+  });
+
+  it('aperçu ouvert : recalculé après une autre modification', () => {
+    const a = fresh();
+    a.openPreview('ex-s');
+    const n = a.pending.size;
+    a.setManual(word(a, 'eſt'), 'est');
+    expect(a.pending.size).toBeLessThan(n);
+    const ops = a.engine!.journal;
+    a.undo(ops[ops.length - 1].id);
+    expect(a.pending.size).toBe(n);
+  });
+
   it('éditeur : vérifications et impact sur les mots déjà traités', () => {
     const a = fresh();
     a.openEdit(null, { kind: 'list', list: 'meſme = même' });

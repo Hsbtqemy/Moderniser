@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { atelier as a } from '../state.svelte';
   import Block from './Block.svelte';
   import Icon from './Icon.svelte';
@@ -91,12 +91,14 @@
 
   // demande de défilement (plan, navigation, recherche)
   $effect(() => {
+    // seule la demande compte : les hauteurs mesurées ensuite ne doivent pas ramener le texte en arrière
     const req = a.scrollReq;
     if (!req || !scroller) return;
-    const idx = items.indexOf(req.b);
+    const el0 = scroller;
+    const idx = untrack(() => items.indexOf(req.b));
     if (idx < 0) return;
-    scroller.scrollTop = Math.max(0, offsets[idx] - 60);
-    scrollTop = scroller.scrollTop;
+    el0.scrollTop = Math.max(0, untrack(() => offsets[idx]) - 60);
+    scrollTop = el0.scrollTop;
     void tick().then(() =>
       requestAnimationFrame(() => {
         const el = req.w !== undefined ? document.getElementById('w-' + req.w) : document.getElementById('blk-' + req.b);
@@ -135,6 +137,13 @@
   const nDone = $derived([...a.review.values()].filter((x) => x === 'done').length);
   const nAgain = $derived([...a.review.values()].filter((x) => x === 'again').length);
   let qDraft = $state(a.q);
+  // recherche lancée d'ailleurs (fiche du mot)
+  $effect(() => {
+    const q = a.q;
+    untrack(() => {
+      if (q !== qDraft) qDraft = q;
+    });
+  });
   let qTimer: ReturnType<typeof setTimeout> | null = null;
   function onQ(e: Event) {
     qDraft = (e.target as HTMLInputElement).value;

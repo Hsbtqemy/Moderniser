@@ -3,7 +3,8 @@
 
   const ops = $derived.by(() => {
     void a.rev;
-    return (a.engine?.journal ?? []).filter((o) => o.entries.length).slice().reverse();
+    // copies : une opération annulée est modifiée sur place, il faut un nouvel objet pour que l'affichage suive
+    return (a.engine?.journal ?? []).filter((o) => o.entries.length).map((o) => ({ ...o })).reverse();
   });
   const when = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 </script>
