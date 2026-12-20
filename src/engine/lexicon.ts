@@ -22,29 +22,41 @@ export function lexKey(w: string): string {
 
 export class Lexicon {
   private readonly set: Set<string>;
+  /**
+   * Formes de chaque clé, la plus fréquente d'abord. Pour gagner de la place,
+   * une clé qui n'a qu'une forme, identique à la clé (le cas de la plupart des
+   * mots), n'y figure pas : sa forme se retrouve dans `set`.
+   */
   private readonly byKey = new Map<string, string[]>();
   /** Nombre maximal de formes partageant une même clé. */
   readonly maxVariants: number;
 
   /**
-   * @param words formes du lexique (en minuscules)
+   * @param words formes du lexique (en minuscules). Dans une même clé, l'ordre
+   *   donné est gardé : c'est l'ordre des variantes proposées.
    * @param freq fréquence de chaque forme, pour classer les variantes (facultatif)
    */
   constructor(words: Iterable<string>, freq?: ReadonlyMap<string, number>) {
     this.set = new Set<string>();
+    const groups = new Map<string, string[]>();
     for (const raw of words) {
       const w = raw.trim().toLowerCase();
-      if (!w || this.set.has(w)) continue;
+      if (!w || w.startsWith('#') || this.set.has(w)) continue;
       this.set.add(w);
       const k = lexKey(w);
-      const list = this.byKey.get(k);
-      if (list) list.push(w);
-      else this.byKey.set(k, [w]);
+      const list = groups.get(k);
+      if (list === SELF) groups.set(k, [k, w]);
+      else if (list) list.push(w);
+      else groups.set(k, k === w ? SELF : [w]);
     }
     let max = 1;
-    for (const list of this.byKey.values()) {
+    for (const [k, list] of groups) {
+      if (list === SELF) continue;
+      // une clé dont la seule forme est elle-même, arrivée après d'autres : on la remet dans la liste
+      if (this.set.has(k) && !list.includes(k)) list.unshift(k);
       if (freq) list.sort((a, b) => (freq.get(b) ?? 0) - (freq.get(a) ?? 0));
       if (list.length > max) max = list.length;
+      this.byKey.set(k, list);
     }
     this.maxVariants = max;
   }
@@ -60,9 +72,13 @@ export class Lexicon {
   /** Formes modernes de même clé que `w`, sans `w` lui-même, la plus fréquente en premier. */
   variants(w: string): string[] {
     const lw = w.toLowerCase();
-    const list = this.byKey.get(lexKey(lw));
+    const k = lexKey(lw);
+    const list = this.byKey.get(k) ?? (this.set.has(k) ? [k] : null);
     return list ? list.filter((x) => x !== lw) : [];
   }
 }
+
+/** Repère : clé dont la seule forme est la clé elle-même. */
+const SELF: string[] = [];
 
 export const EMPTY_LEXICON = new Lexicon([]);

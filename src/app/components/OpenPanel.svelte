@@ -2,6 +2,7 @@
   import { atelier as a } from '../state.svelte';
   import { applyRoles, readTextFile, ROLE_NAMES, type ImportResult, type ProfileFile, type ProfileUpdatePlan, type RoleChoice, type SourceBlock } from '../../io';
   import { sampleBlocks, SAMPLE_NAME } from '../sample';
+  import { gunzipIfNeeded, lexiconLines } from '../lexicon-data';
   import Icon from './Icon.svelte';
 
   type Tab = 'texte' | 'projet' | 'profil' | 'lexique';
@@ -31,9 +32,9 @@
     texte: 'Word (.docx), OpenDocument (.odt), TEI (.xml) ou texte brut (.txt). La structure est reprise : titres, paragraphes, citations, vers, notes ; l’italique, le gras et les exposants sont gardés.',
     projet: 'Un projet enregistré (.moderniser.json) : texte, règles, décisions, journal et relecture.',
     profil: 'Un profil de règles (.json). S’il est déjà chargé, ses changements sont montrés avant la mise à jour.',
-    lexique: 'Un lexique du français moderne : un fichier texte, une forme par ligne. Il sert à la règle d’accents ; il reste dans ce navigateur et n’est pas mis dans le projet.',
+    lexique: 'Un lexique du français moderne, à la place du lexique fourni (Grammalecte) : un fichier texte, une forme par ligne, éventuellement compressé (.gz). Dans une même clé sans accents, l’ordre du fichier est l’ordre des propositions. Il reste dans ce navigateur et n’est pas mis dans le projet.',
   };
-  const accept: Record<Tab, string> = { texte: '.docx,.odt,.xml,.txt', projet: '.json', profil: '.json', lexique: '.txt' };
+  const accept: Record<Tab, string> = { texte: '.docx,.odt,.xml,.txt', projet: '.json', profil: '.json', lexique: '.txt,.gz' };
 
   function clear() {
     err = '';
@@ -56,7 +57,7 @@
         imp = await readTextFile(f.name, bytes);
         roles = Object.fromEntries(imp.report.styles.map((s) => [s.name, s.guess]));
       } else if (tab === 'lexique') {
-        const words = new TextDecoder().decode(bytes).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        const words = lexiconLines(await gunzipIfNeeded(bytes)).map((s) => s.trim()).filter(Boolean);
         if (!words.length) throw new Error('Fichier vide.');
         lex = { name: f.name, words };
       } else {

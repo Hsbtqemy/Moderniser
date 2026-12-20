@@ -4,7 +4,7 @@ Mesures du moteur sur le corpus **FreEM Norm** complet : 90 textes du XVIe au XV
 
 - **Texte** : 34 644 blocs, 443 153 mots, 33 377 formes distinctes, soit environ 1 500 pages.
 - **Règles** : 11 règles, dont une à variantes, une liste de formes et une règle d'accents par lexique.
-- **Lexique** : Lexique 3.83, 125 348 formes.
+- **Lexique** : Lexique 3.83, 125 348 formes (tableau ci-dessous) ; avec le lexique fourni (Grammalecte, 431 086 formes), voir plus bas.
 - **Machine** : conteneur Linux, processeur Xeon 2,1 GHz, Node.js 22.
 - **Mode de mesure** : premier passage, sans cache chaud.
 
@@ -26,6 +26,16 @@ Mesures du moteur sur le corpus **FreEM Norm** complet : 90 textes du XVIe au XV
 Les temps varient d'un passage à l'autre de 20 à 30 % sur cette machine partagée.
 
 **Mémoire** : 110 Mo de tas gardés par le texte, le lexique et le moteur, après ramasse-miettes (mesure faite avec `--expose-gc`, ce que fait `npm run bench`). Le premier chiffre publié, 410 Mo, comptait aussi les objets temporaires des mesures. Depuis, les jetons du texte sont rangés dans des tableaux compacts (début, bloc, mot ou non) au lieu d'un objet par jeton : le texte découpé passe de 66 Mo à 6 Mo.
+
+## Avec le lexique fourni (Grammalecte)
+
+| Opération | Temps |
+|---|---|
+| Chargement du lexique (décompression et rangement) | 983 ms |
+| Nombre de candidats de chaque règle | 446 ms |
+| Aperçu « accents par lexique » après 5 règles (15 135 occurrences, dont 2 710 à variantes) | 399 ms |
+
+Mémoire : 139 Mo de tas, dont environ 30 Mo pour le lexique. Seules les clés qui ont plusieurs formes, ou une forme accentuée, sont rangées à part ; les autres formes ne sont gardées qu'une fois. Dans le navigateur, le lexique est prêt environ 1,5 s après l'ouverture de la page, sans bloquer le travail.
 
 ## Dans l'interface
 

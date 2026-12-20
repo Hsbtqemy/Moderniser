@@ -143,10 +143,17 @@
       </section>
       <section>
         <h2 class="h2">Lexique</h2>
-        <p class="note">
-          {#if a.lexiconName}{a.lexiconName} · {a.lexicon.size.toLocaleString('fr-FR')} formes{:else}Aucun lexique chargé : la règle d'accents ne propose rien.{/if}
-          Un lexique se charge depuis Ouvrir… › Lexique (une forme moderne par ligne).
-        </p>
+        {#if a.lexiconStatus === 'chargement'}
+          <p class="note">Chargement du lexique…</p>
+        {:else if a.lexiconName}
+          <p class="note"><span class="pname">{a.lexiconName}</span><br />{a.lexicon.size.toLocaleString('fr-FR')} formes{a.lexiconBundled ? ' · fourni avec l’atelier' : ' · lexique personnel'}</p>
+        {:else}
+          <p class="note">Aucun lexique : la règle d'accents ne propose rien.</p>
+        {/if}
+        <p class="note">Il sert à la règle d'accents : un mot qui existe tel quel n'est pas touché ; un mot qui ne diffère d'une forme moderne que par ses accents la reçoit en proposition, la plus fréquente d'abord. Un autre lexique (une forme par ligne) se charge depuis Ouvrir… › Lexique.</p>
+        {#if !a.lexiconBundled && a.lexiconStatus !== 'chargement'}
+          <button type="button" class="btn" onclick={() => a.useBundledLexicon()}>Revenir au lexique fourni</button>
+        {/if}
       </section>
     {/if}
   </div>

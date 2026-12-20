@@ -32,7 +32,8 @@ import {
   type SourceBlock,
   type TextMeta,
 } from '../io';
-import { get, put } from './storage';
+import { del, get, put } from './storage';
+import { BUNDLED_LEXICON, fetchBundledLexicon } from './lexicon-data';
 
 export type ScopeSel = 'all' | `s${number}` | number;
 export type LeftTab = 'regles' | 'plan' | 'profils';
@@ -358,12 +359,18 @@ export class Atelier {
   }
 
   async restore(): Promise<boolean> {
+    let custom = false;
     try {
       const lex = await get<{ name: string; words: string[] }>(LEXICON_KEY);
       if (lex) {
-        this.lexicon = new Lexicon(lex.words);
-        this.lexiconName = lex.name;
+        this.applyLexicon(new Lexicon(lex.words), lex.name, false);
+        custom = true;
       }
+    } catch {
+      /* lexique personnel illisible : on prend celui qui est fourni */
+    }
+    if (!custom) void this.loadBundledLexicon();
+    try {
       const raw = await get<string>(PROJECT_KEY);
       if (!raw) return false;
       this.openProject(JSON.parse(raw));
@@ -375,18 +382,53 @@ export class Atelier {
     }
   }
 
-  async setLexicon(name: string, words: string[]) {
-    this.lexicon = new Lexicon(words);
+  /** 'chargement' pendant la lecture du lexique fourni ; 'erreur' s'il n'a pas pu être lu. */
+  lexiconStatus = $state<'pret' | 'chargement' | 'erreur'>('pret');
+  lexiconBundled = $state(false);
+
+  private applyLexicon(lex: Lexicon, name: string, bundled: boolean) {
+    this.lexicon = lex;
     this.lexiconName = name;
+    this.lexiconBundled = bundled;
     if (this.engine) {
-      this.engine.setRules([...this.engine.ruleDefs], this.lexicon);
-      this.touch();
+      this.engine.setRules([...this.engine.ruleDefs], lex);
+      if (this.preview?.kind === 'rule') this.openPreview(this.preview.ruleId);
+      this.touch(false);
     }
+  }
+
+  /** Charge le lexique fourni avec l'atelier (en arrière-plan). */
+  async loadBundledLexicon() {
+    this.lexiconStatus = 'chargement';
+    try {
+      const words = await fetchBundledLexicon();
+      await new Promise((r) => setTimeout(r, 0));
+      this.applyLexicon(new Lexicon(words), BUNDLED_LEXICON, true);
+      this.lexiconStatus = 'pret';
+    } catch (err) {
+      this.lexiconStatus = 'erreur';
+      this.notice = 'Le lexique fourni n’a pas pu être chargé (' + (err as Error).message + ') : la règle d’accents ne propose rien. Vous pouvez charger un lexique depuis Ouvrir… › Lexique.';
+    }
+  }
+
+  /** Lexique personnel : remplace le lexique fourni, gardé dans ce navigateur. */
+  async setLexicon(name: string, words: string[]) {
+    this.applyLexicon(new Lexicon(words), name, false);
     try {
       await put(LEXICON_KEY, { name, words });
     } catch {
       /* le lexique sera à recharger */
     }
+  }
+
+  /** Revient au lexique fourni. */
+  async useBundledLexicon() {
+    try {
+      await del(LEXICON_KEY);
+    } catch {
+      /* rien à effacer */
+    }
+    await this.loadBundledLexicon();
   }
 
   // ------------------------------------------------------------ profils

@@ -19,7 +19,7 @@ Le cahier des charges et la maquette ont été rédigés avec Claude (documents 
 | 1 | Moteur : règles, décisions, journal, tests et volumétrie | fait |
 | 2 | Import (docx, odt, TEI, texte) et export (TEI, Word, projet, profil), avec la structure du texte | fait |
 | 3 | Interface, reprise de la maquette ; mémoire réduite | fait |
-| 4 | Lexique : Grammalecte, variantes classées par les fréquences de Lexique 3 | à faire |
+| 4 | Lexique : Grammalecte, variantes classées par les fréquences de Lexique 3 | fait |
 | 5 | Essai sur le texte réel, ajustements | à faire |
 
 ## Le moteur
@@ -59,6 +59,27 @@ Le code est dans [`src/app`](src/app) (Svelte 5). `npm run dev` lance l'atelier 
 - **Gros textes.** Seuls les blocs visibles sont dans la page. Sur 443 000 mots, chaque action prend moins d'une seconde et demie (voir [`docs/volumetrie.md`](docs/volumetrie.md)).
 
 Pour essayer : Ouvrir… › Texte › « Essayer avec un extrait de Descartes », puis Profils › « Charger l'exemple ».
+
+## Le lexique fourni
+
+La règle d'accents s'appuie sur un lexique du français moderne, fourni avec l'atelier : [`public/lexique/fr-grammalecte.txt.gz`](public/lexique) (1,1 Mo compressé, chargé en arrière-plan à l'ouverture).
+
+- **Formes** : dictionnaire Grammalecte 7.7, « classique » (celui de LibreOffice). Chaque entrée est fléchie avec ses suffixes, chaque forme est vérifiée par Hunspell, puis on garde les formes en minuscules faites de lettres seulement : 431 086 formes.
+- **Ordre des variantes** : dans une même clé sans accents, la forme la plus fréquente d'après Lexique 3.83 vient en premier (*des* : des, dès, dés ; *pres* : près, prés). Dans la comparaison faite sur FreEM (avec les formes de Lexique 3), la variante la plus fréquente était la bonne dans environ 9 cas sur 10 ; l'expert choisit toujours.
+- **Comportement** : un mot qui existe tel quel n'est jamais touché (*a*, *des*, *ou* restent des formes correctes : leurs cas se traitent par des règles de liste ou à variantes) ; un mot qui ne diffère d'une forme moderne que par ses accents la reçoit en proposition (*aprés* → *après*, *premiere* → *première*, *cét* → *cet*).
+- **Autre lexique** : Ouvrir… › Lexique accepte un fichier texte, une forme par ligne (ou compressé). Il reste dans le navigateur ; Profils › « Revenir au lexique fourni » le retire.
+
+Pour reconstruire le fichier (il faut Python 3 et Hunspell) :
+
+```bash
+git clone --depth 1 https://github.com/LibreOffice/dictionaries /tmp/lodict
+```
+
+```bash
+python3 scripts/lexique/build.py --dic /tmp/lodict/fr_FR/fr --lexique chemin/vers/Lexique383.tsv --out public/lexique/fr-grammalecte.txt.gz
+```
+
+Lexique 3.83 se télécharge sur [lexique.org](https://www.lexique.org). Sources et licences : [`public/lexique/LISEZMOI.txt`](public/lexique/LISEZMOI.txt).
 
 ## Import et export
 
@@ -133,4 +154,4 @@ Le dépôt contient un extrait du corpus **FreEM Norm** (Simon Gabay, Philippe G
 
 ## Licence
 
-À choisir. Le lexique retenu (Grammalecte) est sous MPL 2.0, les fréquences de Lexique 3 sous CC BY-SA 4.0 : la licence du projet devra en tenir compte.
+À choisir pour le code. Le lexique fourni a ses propres licences, indiquées dans [`public/lexique/LISEZMOI.txt`](public/lexique/LISEZMOI.txt) : les formes viennent de Grammalecte (MPL 2.0, licence « par fichier » compatible avec la plupart des licences de code), l'ordre des variantes des fréquences de Lexique 3 (CC BY-SA 4.0, attribution et partage dans les mêmes conditions pour ce fichier).

@@ -12,6 +12,7 @@
  */
 
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { Engine, Lexicon, buildDoc, docFingerprint, type Block, type RuleDef } from '../src/engine';
@@ -66,7 +67,7 @@ for (const f of readdirSync(corpusDir).filter((x) => x.endsWith('.tsv')).sort())
     if (orig) blocks.push({ role: 'p', text: orig });
   }
 }
-const lexicon = t('lexique (' + lexPath + ')', () => new Lexicon(readFileSync(lexPath, 'utf8').split('\n'))) as Lexicon;
+const lexicon = t('lexique (' + lexPath + ')', () => new Lexicon((lexPath.endsWith('.gz') ? gunzipSync(readFileSync(lexPath)).toString('utf8') : readFileSync(lexPath, 'utf8')).split('\n'))) as Lexicon;
 const doc = t('découpage du texte', () => buildDoc(blocks)) as ReturnType<typeof buildDoc>;
 console.log(`  ${doc.blocks.length} blocs, ${doc.wordForm.length} mots, ${doc.forms.length} formes distinctes, lexique ${lexicon.size} formes`);
 

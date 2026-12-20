@@ -1,0 +1,27 @@
+Lexique fourni avec l'atelier Moderniser
+========================================
+
+fr-grammalecte.txt.gz : formes du français moderne, une par ligne (fichier
+texte compressé gzip). Il sert à la règle d'accents.
+
+Formes
+  Dictionnaire orthographique français Grammalecte, version 7.7,
+  dictionnaire « classique » (Olivier R. et contributeurs),
+  https://grammalecte.net
+  Licence : Mozilla Public License 2.0, https://www.mozilla.org/MPL/2.0/
+  Source utilisée : fichiers Hunspell fr.dic et fr.aff distribués par
+  LibreOffice, https://github.com/LibreOffice/dictionaries (dossier fr_FR,
+  commit 79195b017e6d70151337856c59e7d13d311d6630).
+
+  Le fichier est obtenu en fléchissant chaque entrée avec ses suffixes, en
+  vérifiant chaque forme avec Hunspell, et en ne gardant que les formes en
+  minuscules faites de lettres seulement (sans noms propres, sigles, traits
+  d'union ni chiffres). Script : scripts/lexique/build.py.
+
+Ordre des variantes
+  Dans une même clé sans accents (« a » : à, a ; « des » : des, dès, dés),
+  les formes sont rangées de la plus fréquente à la moins fréquente, d'après
+  les fréquences de Lexique 3.83 (New, B., Pallier, C. et al.),
+  https://www.lexique.org
+  Licence : Creative Commons Attribution - Partage dans les mêmes conditions
+  4.0 International (CC BY-SA 4.0).
