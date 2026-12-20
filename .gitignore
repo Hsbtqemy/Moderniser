@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.vite/
+*.log
+.DS_Store
+# corpus de test complet, téléchargé à part (voir scripts/bench.ts)
+corpus/

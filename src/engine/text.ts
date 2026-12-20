@@ -1,0 +1,137 @@
+/**
+ * Découpage du texte en blocs et en mots.
+ *
+ * Le texte d'origine n'est jamais modifié : le moteur ne travaille que sur des
+ * indices. Chaque mot reçoit un numéro (son rang dans le texte) et le numéro de
+ * sa forme d'origine : tous les « eſt » du texte partagent la même forme, ce qui
+ * permet de ne calculer qu'une fois ce qui vaut pour tous.
+ */
+
+export type Role = 'head' | 'p' | 'quote' | 'l' | 'note';
+
+export interface Block {
+  role: Role;
+  /** Niveau de titre (1, 2, 3) pour role = 'head'. */
+  level?: number;
+  /** Numéro de note pour role = 'note'. */
+  n?: number;
+  text: string;
+}
+
+export interface Token {
+  text: string;
+  word: boolean;
+  block: number;
+}
+
+export interface Doc {
+  blocks: Block[];
+  tokens: Token[];
+  /** Pour chaque mot (dans l'ordre du texte), l'indice de son jeton. */
+  wordToken: Int32Array;
+  /** Pour chaque mot, l'indice de sa forme d'origine dans `forms`. */
+  wordForm: Int32Array;
+  /** Pour chaque mot, l'indice de son bloc. */
+  wordBlock: Int32Array;
+  /** Formes d'origine distinctes. */
+  forms: string[];
+  /** Pour chaque bloc, l'intervalle [début, fin) de ses mots. */
+  blockWords: Array<[number, number]>;
+  /** Pour chaque bloc, l'intervalle [début, fin) de ses jetons. */
+  blockTokens: Array<[number, number]>;
+}
+
+/** Lettres, marques diacritiques combinantes et esperluette (« & » se traite comme un mot). */
+export const WORD_RE = /([\p{L}\p{M}&]+)/u;
+export const IS_WORD = /^[\p{L}\p{M}&]+$/u;
+
+export function tokenize(text: string): Array<{ text: string; word: boolean }> {
+  return text
+    .split(WORD_RE)
+    .filter((x) => x !== '')
+    .map((x) => ({ text: x, word: IS_WORD.test(x) }));
+}
+
+export function buildDoc(blocks: Block[]): Doc {
+  const tokens: Token[] = [];
+  const wt: number[] = [];
+  const wf: number[] = [];
+  const wb: number[] = [];
+  const forms: string[] = [];
+  const formIds = new Map<string, number>();
+  const blockWords: Array<[number, number]> = [];
+  const blockTokens: Array<[number, number]> = [];
+
+  blocks.forEach((b, bi) => {
+    const start = wt.length;
+    const tStart = tokens.length;
+    for (const tk of tokenize(b.text)) {
+      if (tk.word) {
+        let id = formIds.get(tk.text);
+        if (id === undefined) {
+          id = forms.length;
+          forms.push(tk.text);
+          formIds.set(tk.text, id);
+        }
+        wt.push(tokens.length);
+        wf.push(id);
+        wb.push(bi);
+      }
+      tokens.push({ text: tk.text, word: tk.word, block: bi });
+    }
+    blockWords.push([start, wt.length]);
+    blockTokens.push([tStart, tokens.length]);
+  });
+
+  return {
+    blocks,
+    tokens,
+    wordToken: Int32Array.from(wt),
+    wordForm: Int32Array.from(wf),
+    wordBlock: Int32Array.from(wb),
+    forms,
+    blockWords,
+    blockTokens,
+  };
+}
+
+/** Texte brut : un paragraphe par ligne non vide. */
+export function docFromPlainText(text: string): Doc {
+  const blocks: Block[] = text
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => ({ role: 'p' as const, text: s }));
+  return buildDoc(blocks);
+}
+
+/** Empreinte du texte, pour vérifier qu'un projet enregistré correspond bien au texte chargé. */
+export function docFingerprint(doc: Doc): string {
+  // FNV-1a 32 bits sur la suite des formes des mots
+  let h = 0x811c9dc5;
+  for (let i = 0; i < doc.wordForm.length; i++) {
+    const s = doc.forms[doc.wordForm[i]];
+    for (let j = 0; j < s.length; j++) {
+      h ^= s.charCodeAt(j);
+      h = Math.imul(h, 0x01000193);
+    }
+    h ^= 0x20;
+    h = Math.imul(h, 0x01000193);
+  }
+  return doc.wordForm.length + ':' + (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Section commençant au titre `head` : du titre jusqu'au bloc qui précède le
+ * titre suivant de même niveau ou de niveau supérieur. Renvoie [début, fin].
+ */
+export function sectionRange(doc: Doc, head: number): { from: number; to: number } {
+  const b = doc.blocks[head];
+  if (!b || b.role !== 'head') return { from: head, to: head };
+  const lv = b.level ?? 1;
+  for (let i = head + 1; i < doc.blocks.length; i++) {
+    const x = doc.blocks[i];
+    if (x.role === 'head' && (x.level ?? 1) <= lv) return { from: head, to: i - 1 };
+  }
+  return { from: head, to: doc.blocks.length - 1 };
+}
