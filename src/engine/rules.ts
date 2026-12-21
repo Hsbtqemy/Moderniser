@@ -218,3 +218,33 @@ export function formsOf(rule: CompiledRule, w: string, orig: string): string[] {
   }
   return out;
 }
+
+/**
+ * Règle tirée d'une correction faite à la main : ce qui change entre la forme donnée par les règles
+ * et la forme corrigée. Un petit écart (3 caractères au plus) donne une substitution, placée en
+ * début ou en fin de mot si l'écart s'y trouve ; un écart plus large donne une liste de formes.
+ */
+export function ruleFromCorrection(base: string, target: string, orig = base): Omit<RuleDef, 'id' | 'prof'> | null {
+  if (!target || base === target) return null;
+  const A = [...base];
+  const B = [...target];
+  const lo = (c: string | undefined) => (c ?? '').toLowerCase();
+  let p = 0;
+  while (p < A.length && p < B.length && lo(A[p]) === lo(B[p])) p++;
+  let s = 0;
+  while (s < A.length - p && s < B.length - p && lo(A[A.length - 1 - s]) === lo(B[B.length - 1 - s])) s++;
+  // seule la casse change : une liste de formes
+  if (p === A.length && p === B.length) return { kind: 'list', cat: 'Graphie', list: orig + ' = ' + target };
+  // un ajout pur : on prend un caractère voisin pour avoir quelque chose à remplacer
+  if (A.length - s - p === 0) {
+    if (p > 0) p--;
+    else s--;
+  }
+  const from = A.slice(p, A.length - s).join('').toLowerCase();
+  const to = B.slice(p, B.length - s).join('').toLowerCase();
+  if ([...from].length > 3 || [...to].length > 3) return { kind: 'list', cat: 'Graphie', list: orig + ' = ' + target };
+  const pos: RuleDef['pos'] = p === 0 && s === 0 ? 'word' : p === 0 ? 'start' : s === 0 ? 'end' : 'any';
+  const r: Omit<RuleDef, 'id' | 'prof'> = { kind: 'sub', cat: 'Graphie', from, to, ex: [{ a: base, b: target }] };
+  if (pos !== 'any') r.pos = pos;
+  return r;
+}

@@ -222,7 +222,7 @@
     <span><i class="sw prop"></i>proposition disponible</span>
     <span><i class="sw pend"></i>en aperçu</span>
     <span><i class="sw orig"></i>forme touchée dans l'original</span>
-    <span class="keys">Clavier : <kbd>J</kbd> / <kbd>K</kbd> proposition suivante / précédente · <kbd>A</kbd> appliquer ici · <kbd>1</kbd>–<kbd>9</kbd> choisir une variante · <kbd>R</kbd> bloc relu · <kbd>/</kbd> rechercher</span>
+    <span class="keys">Clavier : <kbd>J</kbd> / <kbd>K</kbd> proposition suivante / précédente · <kbd>A</kbd> appliquer ici · <kbd>1</kbd>–<kbd>9</kbd> choisir une variante · <kbd>R</kbd> bloc relu · <kbd>/</kbd> rechercher · <kbd>N</kbd> nouvelle règle · <kbd>Entrée</kbd> créer la règle, appliquer l'aperçu</span>
     <span class="keys">Un bloc se marque relu avec le bouton « Relu ? » à côté de son numéro (visible au survol) ou la touche <kbd>R</kbd>.</span>
   </div>
   {/if}

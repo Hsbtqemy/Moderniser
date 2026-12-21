@@ -1,6 +1,7 @@
 <script lang="ts">
   import { atelier as a } from '../state.svelte';
   import Icon from './Icon.svelte';
+  import { ruleFromCorrection } from '../../engine';
 
   let { w }: { w: number } = $props();
 
@@ -49,8 +50,11 @@
     a.setManual(w, draft);
   }
 
+  // Règle tirée de la correction : l'écart entre la forme donnée par les règles et la forme voulue
   function makeRule() {
-    a.openEdit(null, { kind: 'list', list: pc.orig + ' = ' + (draft.trim() || pc.cur), cat: 'Graphie' });
+    const target = draft.trim() || pc.cur;
+    const spec = ruleFromCorrection(a.engine!.ruleForm(w), target, pc.orig);
+    a.openEdit(null, spec ?? { kind: 'list', list: pc.orig + ' = ' + target, cat: 'Graphie' });
   }
 
   function same() {
@@ -125,7 +129,7 @@
     {#if pc.changed}<button type="button" class="btn-ghost" onclick={() => a.restoreOrig(w)}>Rétablir l'original</button>{/if}
     {#if pc.manual}<button type="button" class="btn-ghost" onclick={() => a.clearManual(w)}>Retirer la correction</button>{/if}
     {#if pc.nSame > 1}<button type="button" class="btn-ghost" onclick={same}>« {pc.orig} » ailleurs ({pc.nSame - 1})</button>{/if}
-    <button type="button" class="btn-ghost" onclick={makeRule}>Créer une règle depuis ce mot</button>
+    <button type="button" class="btn-ghost" onclick={makeRule}>{pc.manual?.kind === 'manual' || (draft.trim() && draft.trim() !== pc.cur) ? 'En faire une règle' : 'Créer une règle depuis ce mot'}</button>
   </div>
 </section>
 

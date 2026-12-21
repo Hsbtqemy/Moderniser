@@ -27,14 +27,22 @@
   function onKey(e: KeyboardEvent) {
     if (!a.engine || a.analyseOpen || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target as HTMLElement;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) {
-      if (e.key === 'Escape') t.blur();
+    const k = e.key;
+    // Entrée dans l'aperçu (case à cocher comprise) : appliquer les changements retenus
+    const inPreview = !!t?.closest?.('[data-preview]');
+    if (k === 'Enter' && a.preview && !a.edit && (t === document.body || (inPreview && (t as HTMLInputElement).type === 'checkbox'))) {
+      e.preventDefault();
+      if (a.previewSelected()) a.applyPreview();
       return;
     }
-    const k = e.key;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) {
+      if (k === 'Escape') t.blur();
+      return;
+    }
     if (k === 'j' || k === 'J') a.jump('prop', 1);
     else if (k === 'k' || k === 'K') a.jump('prop', -1);
     else if (k === 'r' || k === 'R') a.toggleReviewed(a.cur);
+    else if ((k === 'n' || k === 'N') && !a.edit) a.openEdit(null);
     else if (k === '/') {
       document.getElementById('atelier-q')?.focus();
     } else if (k === 'Escape') {

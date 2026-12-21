@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Atelier } from '../src/app/state.svelte';
 import { EXAMPLE_PROFILE, sampleBlocks, SAMPLE_NAME } from '../src/app/sample';
 import { saveProfile } from '../src/io';
+import { ruleFromCorrection } from '../src/engine';
 
 function fresh() {
   const a = new Atelier();
@@ -57,6 +58,58 @@ describe('atelier', () => {
     expect(a.engine!.ruleDefs[ids.length - 1].kind).toBe('lex');
     expect(a.stats.modified).toBe(before);
     expect(a.counts.get(y.id)).toBeGreaterThan(0);
+  });
+
+  it('nouvelle règle : placée avant la règle d’accents ; une règle d’accents va en dernier', () => {
+    const a = fresh();
+    a.openEdit(null);
+    const ids = () => a.engine!.ruleDefs.map((r) => r.id);
+    const id = a.edit!.id;
+    expect(ids().indexOf(id)).toBe(ids().indexOf('ex-lex') - 1);
+    a.patchEdit({ kind: 'lex' });
+    expect(ids().at(-1)).toBe(id);
+    a.patchEdit({ kind: 'sub' });
+    expect(ids().indexOf(id)).toBe(ids().indexOf('ex-lex') - 1);
+    a.closeEdit();
+    expect(ids()).not.toContain(id);
+  });
+
+  it('appliquer enchaîne sur la règle suivante qui a des propositions ; « Passer » aussi', () => {
+    const a = fresh();
+    const defs = a.engine!.ruleDefs;
+    const after = (id: string) => defs.slice(defs.findIndex((r) => r.id === id) + 1).find((r) => (a.counts.get(r.id) ?? 0) > 0)?.id;
+    a.openPreview('ex-s');
+    a.applyPreview();
+    const n1 = after('ex-s');
+    expect(n1).toBeTruthy();
+    expect(a.preview?.kind === 'rule' && a.preview.ruleId).toBe(n1);
+    const n2 = after(n1!);
+    a.skipPreview();
+    expect(a.preview?.kind === 'rule' ? a.preview.ruleId : null).toBe(n2 ?? null);
+    // la dernière règle : plus rien à enchaîner
+    a.openPreview('ex-lex');
+    a.skipPreview();
+    expect(a.preview).toBeNull();
+  });
+
+  it('règle tirée d’une correction : l’écart, à sa place dans le mot', () => {
+    expect(ruleFromCorrection('roy', 'roi')).toMatchObject({ kind: 'sub', from: 'y', to: 'i', pos: 'end' });
+    expect(ruleFromCorrection('Roy', 'Roi')).toMatchObject({ from: 'y', to: 'i', ex: [{ a: 'Roy', b: 'Roi' }] });
+    expect(ruleFromCorrection('esté', 'été')).toMatchObject({ from: 'es', to: 'é', pos: 'start' });
+    expect(ruleFromCorrection('mesme', 'mesmes')).toMatchObject({ from: 'e', to: 'es', pos: 'end' });
+    expect(ruleFromCorrection('teste', 'tete')).toMatchObject({ from: 's', to: '' });
+    expect(ruleFromCorrection('teste', 'tete')?.pos).toBeUndefined();
+    expect(ruleFromCorrection('lettre', 'lettres')).toMatchObject({ from: 'e', to: 'es', pos: 'end' });
+    expect(ruleFromCorrection('vn', 'un')).toMatchObject({ from: 'v', to: 'u', pos: 'start' });
+    expect(ruleFromCorrection('&', 'et')).toMatchObject({ from: '&', to: 'et', pos: 'word' });
+    expect(ruleFromCorrection('auecques', 'avec', 'auecques')).toEqual({ kind: 'list', cat: 'Graphie', list: 'auecques = avec' });
+    expect(ruleFromCorrection('paris', 'Paris')?.kind).toBe('list');
+    expect(ruleFromCorrection('roi', 'roi')).toBeNull();
+    // la règle ouverte dans l'éditeur passe sa propre vérification
+    const a = fresh();
+    a.openEdit(null, ruleFromCorrection('mesme', 'même')!);
+    expect(a.edit!.r).toMatchObject({ from: 'es', to: 'ê' });
+    expect(a.checkExamples(a.edit!.r).bad).toBe(0);
   });
 
   it('portée : section et paragraphe', () => {
@@ -144,7 +197,7 @@ describe('atelier', () => {
     a.openEdit(null, { kind: 'list', list: 'meſme = même' });
     a.saveEdit();
     a.applyPreview();
-    const id = a.engine!.ruleDefs[a.engine!.ruleDefs.length - 1].id;
+    const id = a.engine!.ruleDefs.find((r) => r.list === 'meſme = même')!.id;
     a.openEdit(id);
     a.patchEdit({ list: 'meſme = mesme', ex: [{ a: 'meſme', b: 'même' }] });
     expect(a.checkExamples(a.edit!.r).bad).toBe(1);

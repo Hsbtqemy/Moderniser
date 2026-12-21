@@ -46,6 +46,68 @@
   const set = (patch: Partial<RuleDef>) => a.patchEdit(patch);
   const val = (e: Event) => (e.target as HTMLInputElement).value;
 
+  // Frappe : l'effet suit la saisie, après un court temps de repos (le calcul porte sur tout le texte)
+  let pending: Partial<RuleDef> = {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function typing(patch: Partial<RuleDef>) {
+    pending = { ...pending, ...patch };
+    clearTimeout(timer);
+    timer = setTimeout(flush, 250);
+  }
+  function flush() {
+    clearTimeout(timer);
+    timer = undefined;
+    if (!Object.keys(pending).length) return;
+    const p = pending;
+    pending = {};
+    set(p);
+  }
+  $effect(() => () => clearTimeout(timer));
+
+  function save() {
+    flush();
+    if (!locked && !cantSave) a.saveEdit();
+  }
+
+  // Entrée dans un champ de la règle (hors listes et petits formulaires) : enregistrer
+  function onKey(e: KeyboardEvent) {
+    const t = e.target as HTMLElement;
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || t.tagName !== 'INPUT' || (t as HTMLInputElement).type !== 'text' || t.closest('form')) return;
+    e.preventDefault();
+    save();
+  }
+
+  // Une règle identique existe déjà (parmi les règles actives)
+  const listKey = (s: string | undefined) =>
+    (s ?? '')
+      .split('\n')
+      .map((l) => l.replace(/\s+/g, ' ').trim())
+      .filter(Boolean)
+      .sort()
+      .join('\n');
+  const same = (x: RuleDef, y: RuleDef) => {
+    if (x.kind !== y.kind) return false;
+    if (y.kind === 'lex') return true;
+    if (y.kind === 'list') return !!listKey(y.list) && listKey(x.list) === listKey(y.list) && (x.cs === 'exact') === (y.cs === 'exact');
+    return (
+      !!y.from &&
+      x.from === y.from &&
+      (x.to ?? '') === (y.to ?? '') &&
+      (x.pos ?? 'any') === (y.pos ?? 'any') &&
+      (x.pos === 'word' || ((x.before ?? 'any') === (y.before ?? 'any') && (x.after ?? 'any') === (y.after ?? 'any'))) &&
+      (x.cs === 'exact') === (y.cs === 'exact')
+    );
+  };
+  const dup = $derived.by(() => {
+    if (locked) return null;
+    const i = ed.saved.findIndex((x) => x.id !== ed.id && !x.off && same(x, r));
+    return i < 0 ? null : { id: ed.saved[i].id, n: i + 1, label: ed.saved[i].name || autoLabel(ed.saved[i]) };
+  });
+  function openDup(id: string) {
+    a.closeEdit();
+    a.openEdit(id);
+  }
+
   let newExc = $state('');
   let newExA = $state('');
   let newExB = $state('');
@@ -86,7 +148,8 @@
   const title = $derived(ed.isNew ? 'Nouvelle règle' : locked ? 'Règle de profil' : 'Modifier la règle');
 </script>
 
-<section aria-label="Éditeur de règle" class="ed">
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<section aria-label="Éditeur de règle" class="ed" onkeydown={onKey}>
   <div class="top">
     <h2 class="h2">{title}</h2>
     <button type="button" class="btn-ghost icon-btn" aria-label="Fermer l'éditeur" onclick={() => a.closeEdit()}><Icon name="close" /></button>
@@ -110,17 +173,20 @@
 
     {#if r.kind === 'sub'}
       <div class="two">
-        <label class="lab">Remplacer<input class="field field-serif" type="text" value={r.from ?? ''} onchange={(e) => set({ from: val(e) })} placeholder="ſ" /></label>
-        <label class="lab">par<input class="field field-serif" type="text" value={r.to ?? ''} onchange={(e) => set({ to: val(e) })} placeholder="s" /></label>
+        <label class="lab">Remplacer<input class="field field-serif" type="text" value={r.from ?? ''} oninput={(e) => typing({ from: val(e) })} onchange={flush} placeholder="ſ" /></label>
+        <label class="lab">par<input class="field field-serif" type="text" value={r.to ?? ''} oninput={(e) => typing({ to: val(e) })} onchange={flush} placeholder="s" /></label>
       </div>
       <p class="note">Plusieurs formes possibles : séparez-les par « / » (à / a).</p>
+      {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
     {:else if r.kind === 'list'}
       <label class="lab">Une forme par ligne : ancienne = moderne. Variantes séparées par « / ».
-        <textarea class="field field-serif" rows="5" value={r.list ?? ''} onchange={(e) => set({ list: val(e) })} placeholder="meſme = même"></textarea>
+        <textarea class="field field-serif" rows="5" value={r.list ?? ''} oninput={(e) => typing({ list: val(e) })} onchange={flush} placeholder="meſme = même"></textarea>
       </label>
+      {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
       <label class="chk"><input type="checkbox" checked={r.final !== false} onchange={(e) => set({ final: (e.target as HTMLInputElement).checked ? undefined : false })} /><span>Formes définitives : les règles placées après ne modifient plus les mots de cette liste.</span></label>
     {:else}
       <p class="note">Un mot qui ne diffère d'une forme moderne que par ses accents reçoit cette forme (« premiere » → « première »). Un mot qui existe tel quel n'est jamais modifié.</p>
+      {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
       <p class="note">{a.lexiconName ? 'Lexique : ' + a.lexiconName + ' (' + a.lexicon.size.toLocaleString('fr-FR') + ' formes).' : 'Aucun lexique chargé : voir l’onglet Profils, à gauche.'}</p>
     {/if}
 
@@ -205,7 +271,7 @@
           {#each CATS as c (c)}<option value={c}>{c}</option>{/each}
         </select>
       </label>
-      <label class="lab">Nom (facultatif)<input class="field" type="text" value={r.name ?? ''} onchange={(e) => set({ name: val(e) || undefined })} placeholder={autoLabel(r)} /></label>
+      <label class="lab">Nom (facultatif)<input class="field" type="text" value={r.name ?? ''} oninput={(e) => typing({ name: val(e) || undefined })} onchange={flush} placeholder={autoLabel(r)} /></label>
     </div>
     {/if}
 
@@ -264,12 +330,12 @@
 
   {#if applied}<p class="note">Déjà appliquée à {applied.toLocaleString('fr-FR')} mot(s).</p>{/if}
   <div class="btns save">
-    {#if !locked}<button type="button" class="btn-primary" disabled={cantSave} onclick={() => a.saveEdit()}>{ed.isNew ? 'Créer la règle' : 'Enregistrer'}</button>{/if}
+    {#if !locked}<button type="button" class="btn-primary" disabled={cantSave} onclick={save}>{ed.isNew ? 'Créer la règle' : 'Enregistrer'}</button>{/if}
     {#if locked && !r.off}<button type="button" class="btn-primary" onclick={() => a.saveEdit()}>Voir l'aperçu</button>{/if}
     <button type="button" class="btn" onclick={() => a.closeEdit()}>{locked ? 'Fermer' : 'Annuler'}</button>
     {#if !locked && (ed.isNew || !applied)}<button type="button" class="btn-ghost btn-danger" onclick={() => a.deleteEdit()}>Supprimer</button>{/if}
   </div>
-  {#if !locked}<p class="note">Enregistrer ne modifie pas le texte : l'aperçu s'ouvre ensuite pour vérifier les changements avant de les appliquer.</p>{/if}
+  {#if !locked}<p class="note">Enregistrer (ou Entrée) ne modifie pas le texte : l'aperçu s'ouvre ensuite pour vérifier les changements avant de les appliquer.</p>{/if}
 </section>
 
 <style>

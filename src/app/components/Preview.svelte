@@ -54,10 +54,24 @@
     for (const r of rows) for (const d of r.deps) s.add(d);
     return [...s];
   });
+  // règle suivante qui a des propositions (pour « Passer »)
+  const next = $derived.by(() => {
+    void a.rev;
+    if (pv?.kind !== 'rule') return '';
+    const id = a.nextRule(pv.ruleId);
+    return id ? (a.engine?.rule(id)?.label ?? '') : '';
+  });
+
+  // à l'ouverture d'un aperçu, le bouton Appliquer prend la main : Entrée applique
+  const focusKey = $derived(pv ? (pv.kind === 'rule' ? 'r' + pv.ruleId : 'm' + pv.text) : '');
+  const focusOn = (_key: string) => (el: HTMLElement) => {
+    el.focus({ preventScroll: true });
+  };
+
   const chosen = (w: number) => (pv?.kind === 'rule' ? pv.choices.get(w) : undefined);
 </script>
 
-<div class="pv">
+<div class="pv" data-preview>
   {#if !pv && !nRules}
     <h2 class="h2">Premiers pas</h2>
     <ol class="steps">
@@ -115,9 +129,11 @@
       {/if}
     </div>
     <div class="act">
-      <button type="button" class="btn-primary" disabled={!nSel} onclick={() => a.applyPreview()}>Appliquer {nSel.toLocaleString('fr-FR')} changement(s)</button>
+      <button type="button" class="btn-primary" disabled={!nSel} onclick={() => a.applyPreview()} {@attach focusOn(focusKey)}>Appliquer {nSel.toLocaleString('fr-FR')} changement(s)</button>
+      {#if pv.kind === 'rule' && next}<button type="button" class="btn" onclick={() => a.skipPreview()} title={'Passer à « ' + next + ' » sans rien appliquer'}>Passer</button>{/if}
       <button type="button" class="btn" onclick={() => a.discardPreview()}>Abandonner</button>
     </div>
+    <p class="note">Entrée : appliquer, puis passer à la règle suivante.</p>
   {/if}
 </div>
 

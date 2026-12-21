@@ -88,6 +88,15 @@ const norm = (w: string) =>
 const PROJECT_KEY = 'projet';
 const LEXICON_KEY = 'lexique';
 
+/** Place une règle nouvelle : avant la première règle d'accents active, sauf si c'en est une. */
+function placeNew(list: RuleDef[], r: RuleDef): RuleDef[] {
+  const out = [...list];
+  const k = r.kind === 'lex' ? -1 : out.findIndex((x) => x.kind === 'lex' && !x.off);
+  if (k < 0) out.push(r);
+  else out.splice(k, 0, r);
+  return out;
+}
+
 export class Atelier {
   // ------------------------------------------------------------ texte et moteur
   engine = $state.raw<Engine | null>(null);
@@ -633,6 +642,32 @@ export class Atelier {
     }
     this.preview = null;
     this.touch();
+    // on enchaîne sur la règle suivante qui a des changements à proposer
+    if (pv.kind === 'rule') this.openNext(pv.ruleId);
+  }
+
+  /** Règle suivante (dans l'ordre d'application) qui propose des changements dans la portée choisie. */
+  nextRule(ruleId: string): string | null {
+    const e = this.engine;
+    if (!e) return null;
+    const defs = e.ruleDefs;
+    const i = defs.findIndex((x) => x.id === ruleId);
+    const counts = this.counts;
+    for (let j = i + 1; j < defs.length; j++) if (!defs[j].off && (counts.get(defs[j].id) ?? 0) > 0) return defs[j].id;
+    return null;
+  }
+
+  private openNext(ruleId: string) {
+    const next = this.nextRule(ruleId);
+    if (next) this.openPreview(next);
+    else this.preview = null;
+  }
+
+  /** Passe à la règle suivante sans rien appliquer. */
+  skipPreview() {
+    const pv = this.preview;
+    if (pv?.kind === 'rule') this.openNext(pv.ruleId);
+    else this.preview = null;
   }
 
   discardPreview() {
@@ -780,8 +815,8 @@ export class Atelier {
     } else {
       isNew = true;
       r = { id: 't' + this.seq++, prof: 'texte', kind: 'sub', cat: 'Graphie', from: '', to: '', ...init };
-      // une nouvelle règle entre en fin de liste
-      e.setRules([...saved, r]);
+      // une nouvelle règle entre avant la règle d'accents (qui doit passer en dernier)
+      e.setRules(placeNew(saved, r));
     }
     this.edit = { id: r.id, isNew, r, saved, base, initial: JSON.stringify(e.ruleDefs) };
     this.preview = null;
@@ -799,7 +834,9 @@ export class Atelier {
     const r: RuleDef = { ...ed.r, ...patch };
     for (const k of Object.keys(r) as Array<keyof RuleDef>) if (r[k] === undefined) delete r[k];
     this.edit = { ...ed, r };
-    e.setRules(e.ruleDefs.map((x) => (x.id === ed.id ? r : x)));
+    // une règle nouvelle qui devient (ou cesse d'être) une règle d'accents change de place
+    if (ed.isNew && (r.kind === 'lex') !== (ed.r.kind === 'lex')) e.setRules(placeNew(e.ruleDefs.filter((x) => x.id !== ed.id), r));
+    else e.setRules(e.ruleDefs.map((x) => (x.id === ed.id ? r : x)));
     this.touch(false);
   }
 
