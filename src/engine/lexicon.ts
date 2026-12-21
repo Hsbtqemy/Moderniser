@@ -20,6 +20,15 @@ export function lexKey(w: string): string {
     .replace(/[\u0300-\u036f]/g, '');
 }
 
+/** Caractère hors de l'usage moderne (ſ, õ, & …) : un mot qui en garde un n'est pas un mot moderne. */
+export const OLD_CHARS = /[^a-zàâäçéèêëîïôöùûüÿœæ'’-]/;
+
+/** Mot du lexique, tel quel ou à ses accents près (« devotion » : dévotion), casse et composition ignorées. */
+export function isKnownWord(lex: Lexicon, x: string): boolean {
+  const k = x.normalize('NFC').toLowerCase();
+  return !OLD_CHARS.test(k) && (lex.has(k) || lex.variants(k).length > 0);
+}
+
 export class Lexicon {
   private readonly set: Set<string>;
   /**

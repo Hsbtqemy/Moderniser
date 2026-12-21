@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Atelier } from '../src/app/state.svelte';
 import { EXAMPLE_PROFILE, sampleBlocks, SAMPLE_NAME } from '../src/app/sample';
 import { saveProfile } from '../src/io';
-import { ruleFromCorrection } from '../src/engine';
+import { Lexicon, ruleFromCorrection } from '../src/engine';
 
 function fresh() {
   const a = new Atelier();
@@ -109,6 +109,36 @@ describe('atelier', () => {
     // l'aperçu suivant vient de s'ouvrir : une seconde frappe immédiate n'y touche pas
     expect(a.preview).not.toBeNull();
     expect(a.applyFromKey(false)).toBe(false);
+  });
+
+  it('aperçu : changements sans mot connu au bout des règles ; ceux qui abîment un mot, décochables d’un coup', () => {
+    const a = fresh();
+    a.lexicon = new Lexicon(['avoir', 'avec', 'diverses', 'ceux', 'louer']);
+    a.openPreview('ex-uv');
+    const dead = a.deadEnds();
+    const at = (t: string) => word(a, t);
+    // inconnu de toute façon : signalé, pas « abîmé »
+    expect(dead.get(at('prouue'))).toEqual({ end: 'provve', damage: false });
+    expect(dead.has(at('auoir'))).toBe(false);
+    // ſ → s placée plus haut, pas encore appliquée : prise en compte
+    expect(dead.has(at('diuerſes'))).toBe(false);
+    expect(a.deadEnds()).toBe(dead); // même aperçu : pas recalculé
+    const n = a.previewSelected();
+    a.excludeDamage();
+    expect(a.previewSelected()).toBe(n - [...dead.values()].filter((d) => d.damage).length);
+    // sans lexique, rien n'est jugé
+    a.lexicon = new Lexicon([]);
+    expect(a.deadEnds().size).toBe(0);
+  });
+
+  it('aperçu : un changement qui abîme un mot connu', () => {
+    const a = new Atelier();
+    a.newProject([{ role: 'p', runs: [{ t: 'louer auoir', f: '' }] }], { title: 't', file: 't' }, [{ id: 'uv', prof: 'texte', kind: 'sub', from: 'u', to: 'v', before: 'v', after: 'v' }]);
+    a.lexicon = new Lexicon(['louer', 'avoir']);
+    a.openPreview('uv');
+    expect([...a.deadEnds().values()]).toEqual([{ end: 'lover', damage: true }]);
+    a.excludeDamage();
+    expect(a.previewSelected()).toBe(1);
   });
 
   it('règle tirée d’une correction : l’écart, à sa place dans le mot', () => {

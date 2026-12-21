@@ -20,7 +20,7 @@
 
 import type { Doc } from './text';
 import { compileRule, formsOf, type CompiledRule, type RuleDef } from './rules';
-import type { Lexicon } from './lexicon';
+import { OLD_CHARS, type Lexicon } from './lexicon';
 
 export type Step = 'car' | 'ramistes' | 'graphie' | 'accents';
 
@@ -108,7 +108,7 @@ export const CATALOG: CatalogEntry[] = [
 
 /** Lettres et signes que le français moderne emploie : le reste est signalé. */
 const MODERN = /[a-zàâäçéèêëîïôöùûüÿœæ'’-]/;
-const OLD = /[^a-zàâäçéèêëîïôöùûüÿœæ'’-]/;
+const OLD = OLD_CHARS;
 
 export interface FormEx {
   /** Forme d'origine. */

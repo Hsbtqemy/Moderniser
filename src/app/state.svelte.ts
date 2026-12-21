@@ -11,6 +11,7 @@ import {
   EMPTY_LEXICON,
   Engine,
   formsOf,
+  isKnownWord,
   Lexicon,
   sectionRange,
   type CandidateResult,
@@ -84,6 +85,9 @@ const norm = (w: string) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/ſ/g, 's');
+
+/** Changement de l'aperçu qui ne mène à aucun mot du lexique. */
+export type DeadEnd = { end: string; damage: boolean };
 
 const PROJECT_KEY = 'projet';
 const LEXICON_KEY = 'lexique';
@@ -632,6 +636,65 @@ export class Atelier {
     const ex = new Set(pv.excluded);
     ex.delete(w);
     this.preview = { ...pv, choices: ch, excluded: ex };
+  }
+
+  private deadCache: { result: CandidateResult; choices: ReadonlyMap<number, number>; lex: Lexicon; out: Map<number, DeadEnd> } | null = null;
+
+  /**
+   * Changements de l'aperçu qui, au bout des règles (celles du dessus pas encore appliquées, puis celles
+   * placées après, accents compris), ne donnent aucun mot du lexique. `damage` : sans ce changement, le mot
+   * en serait un (« louer » → « lover ») ; sinon le mot reste inconnu de toute façon (il manque peut-être
+   * une règle). Les mots à majuscule ne sont pas jugés (noms propres, absents du lexique).
+   */
+  deadEnds(): Map<number, DeadEnd> {
+    const pv = this.preview;
+    const e = this.engine;
+    if (pv?.kind !== 'rule' || !e || !this.lexicon.size) return new Map();
+    const c = this.deadCache;
+    if (c && c.result === pv.result && c.choices === pv.choices && c.lex === this.lexicon) return c.out;
+    const lex = this.lexicon;
+    const above = e.rules.slice(0, Math.max(0, e.rules.findIndex((r) => r.id === pv.ruleId))).filter((r) => !r.off);
+    const out = new Map<number, DeadEnd>();
+    const memo = new Map<string, DeadEnd | null>();
+    for (const it of pv.result.items) {
+      if (!/^\p{Ll}/u.test(it.before)) continue;
+      const ch = pv.choices.get(it.w);
+      // sans choix fait, une règle « au cas par cas » est jugée sur toutes ses variantes
+      const forms = ch !== undefined ? [it.forms[ch]] : it.each ? it.forms : [it.forms[0]];
+      const orig = e.orig(it.w);
+      // règles du dessus pas encore appliquées à ce mot : elles passeront aussi
+      const dec = e.decisionsOf(it.w);
+      const pending = above.filter((r) => !dec.has(r.id)).map((r) => r.id);
+      const key = orig + '\u0001' + it.before + '\u0001' + forms.join('\u0002') + '\u0001' + pending.join('\u0002');
+      let d = memo.get(key);
+      if (d === undefined) {
+        d = null;
+        let first = '';
+        let ok = false;
+        for (const f of forms) {
+          const t = e.tailForm(pv.ruleId, f, orig, pending);
+          if (isKnownWord(lex, t)) {
+            ok = true;
+            break;
+          }
+          first ||= t;
+        }
+        if (!ok) d = { end: first, damage: isKnownWord(lex, e.tailForm(pv.ruleId, it.before, orig, pending)) };
+        memo.set(key, d);
+      }
+      if (d) out.set(it.w, d);
+    }
+    this.deadCache = { result: pv.result, choices: pv.choices, lex, out };
+    return out;
+  }
+
+  /** Décoche les changements qui abîment un mot connu. */
+  excludeDamage() {
+    const pv = this.preview;
+    if (pv?.kind !== 'rule') return;
+    const ex = new Set(pv.excluded);
+    for (const [w, d] of this.deadEnds()) if (d.damage) ex.add(w);
+    this.preview = { ...pv, excluded: ex };
   }
 
   previewSelected(): number {

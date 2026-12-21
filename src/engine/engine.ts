@@ -660,6 +660,27 @@ export class Engine {
     return out;
   }
 
+  /**
+   * Forme d'un mot au bout des règles, si toutes s'appliquaient (première variante) : celles placées
+   * avant `ruleId` et pas encore appliquées à ce mot (`pending`), puis celles placées après.
+   * Pour savoir si un changement mène à un mot connu.
+   */
+  tailForm(ruleId: string, s: string, orig: string, pending: readonly string[] = []): string {
+    const i = this.rules.findIndex((r) => r.id === ruleId);
+    for (let j = 0; j < i; j++) {
+      const c = this.rules[j];
+      if (!c.off && pending.includes(c.id)) s = c.fn(s, orig, 0);
+    }
+    for (let j = i + 1; j < this.rules.length; j++) {
+      const c = this.rules[j];
+      if (c.off) continue;
+      const fixed = c.final && c.matches?.(s, orig);
+      s = c.fn(s, orig, 0);
+      if (fixed) break;
+    }
+    return s;
+  }
+
   /** Mots corrigés à la main (y compris variante retenue ou forme conservée). */
   manualWords(): number[] {
     return [...this.manualMap.keys()];

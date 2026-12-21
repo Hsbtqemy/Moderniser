@@ -74,6 +74,29 @@
     else a.applyPreview();
   }
 
+  // changements qui ne mènent à aucun mot du lexique, au bout des règles placées après
+  const dead = $derived.by(() => {
+    void pv;
+    return a.deadEnds();
+  });
+  const nDamageKept = $derived.by(() => {
+    if (pv?.kind !== 'rule') return 0;
+    let n = 0;
+    for (const [w, d] of dead) if (d.damage && !pv.excluded.has(w)) n++;
+    return n;
+  });
+  // les changements sans mot connu au bout, en tête de liste pour les revoir
+  let deadFirst = $state(false);
+  $effect(() => {
+    void pv?.label;
+    deadFirst = false;
+  });
+  const shownRows = $derived.by(() => {
+    if (!deadFirst || !dead.size) return rows;
+    const rank = (w: number) => (dead.get(w)?.damage ? 0 : dead.has(w) ? 1 : 2);
+    return [...rows].sort((x, y) => rank(x.w) - rank(y.w));
+  });
+
   const chosen = (w: number) => (pv?.kind === 'rule' ? pv.choices.get(w) : undefined);
 </script>
 
@@ -102,12 +125,14 @@
     <div class="tools">
       <button type="button" class="btn-link" onclick={() => a.setAllPreview(true)}>Tout cocher</button>
       <button type="button" class="btn-link" onclick={() => a.setAllPreview(false)}>Tout décocher</button>
+      {#if nDamageKept}<button type="button" class="btn-link" title="Sans ce changement, le mot serait reconnu au bout des règles ; avec, il ne l'est plus." onclick={() => a.excludeDamage()}>Décocher les {nDamageKept.toLocaleString('fr-FR')} qui abîment un mot</button>{/if}
+      {#if dead.size}<button type="button" class="btn-link" aria-pressed={deadFirst} title="Changements qui, au bout des règles (accents compris), ne donnent aucun mot du lexique : souvent une règle qui manque, parfois un changement à refuser. Les mots à majuscule ne sont pas jugés." onclick={() => (deadFirst = !deadFirst)}>{deadFirst ? 'Ordre du texte' : 'Inconnus au bout d’abord (' + dead.size.toLocaleString('fr-FR') + ')'}</button>{/if}
     </div>
     <div class="tbl">
       <table class="t">
         <thead><tr><th scope="col">Garder</th><th scope="col">Changement et contexte</th></tr></thead>
         <tbody>
-          {#each rows.slice(0, shownN) as it (it.w)}
+          {#each shownRows.slice(0, shownN) as it (it.w)}
             {const c = $derived(ctx(it.w))}
             {const ch = $derived(chosen(it.w))}
             {const needs = $derived(it.each && ch === undefined)}
@@ -125,6 +150,8 @@
                   </div>
                 {/if}
                 {#if it.deps.length}<div class="small warn">après {it.deps.join(', ')} : {it.depForm}</div>{/if}
+                {const d = $derived(dead.get(it.w))}
+                {#if d?.damage}<div class="small warn">abîme un mot connu : au bout, <span class="serif">{d.end}</span></div>{:else if d}<div class="small muted">au bout : <span class="serif">{d.end}</span>, inconnu</div>{/if}
                 <button type="button" class="ctx" onclick={() => { a.select(it.w); a.scrollTo(a.doc!.wordBlock[it.w], it.w); }}><span class="muted small">{a.labels[a.doc!.wordBlock[it.w]]}</span> <span class="serif">…{c.left}<strong>{it.before}</strong>{c.right}…</span></button>
               </td>
             </tr>
@@ -149,7 +176,7 @@
   .steps strong { color: var(--ink); font-weight: 600; }
   .pv { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
   .label { font-size: 18px; }
-  .tools { display: flex; gap: 12px; }
+  .tools { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .tbl { border-top: 1px solid var(--line); margin: 0 -16px; overflow-x: auto; }
   .t th:first-child, .t td:first-child { padding-left: 16px; width: 1%; }
   .chg > .serif { font-size: 16px; white-space: nowrap; }
