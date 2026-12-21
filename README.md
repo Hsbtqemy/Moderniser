@@ -160,4 +160,9 @@ L'exemple de l'atelier ([`src/app/exemple.txt`](src/app/exemple.txt), environ 7 
 
 ## Licence
 
-À choisir pour le code. Le lexique fourni a ses propres licences, indiquées dans [`public/lexique/LISEZMOI.txt`](public/lexique/LISEZMOI.txt) : les formes viennent de Grammalecte (MPL 2.0, licence « par fichier » compatible avec la plupart des licences de code), l'ordre des variantes des fréquences de Lexique 3 (CC BY-SA 4.0, attribution et partage dans les mêmes conditions pour ce fichier).
+Code : © 2026 Hsbtqemy, sous licence **EUPL 1.2** (European Union Public Licence), texte dans [`LICENSE`](LICENSE). Toutes les versions linguistiques de l'EUPL approuvées par la Commission européenne ont la même valeur ; la version française est sur le site de la Commission (Joinup, « EUPL text 1.2 »). En bref : chacun peut utiliser, copier, modifier et redistribuer l'outil, y compris le mettre en ligne ; une version modifiée qui est redistribuée ou mise en ligne doit l'être sous la même licence (ou une licence compatible listée en annexe), avec son code source.
+
+Les données gardent leurs propres licences :
+
+- le lexique fourni ([`public/lexique/LISEZMOI.txt`](public/lexique/LISEZMOI.txt)) : formes issues de Grammalecte (MPL 2.0), ordre des variantes tiré des fréquences de Lexique 3 (CC BY-SA 4.0) ;
+- l'extrait de FreEM Norm et l'exemple de l'atelier qui en est tiré : CC BY 4.0 (voir « Données de test »).

@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Atelier de modernisation de textes en français ancien, sous le contrôle de l'expert.",
+  "license": "EUPL-1.2",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
