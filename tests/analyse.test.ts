@@ -84,6 +84,19 @@ describe('analyse du texte', () => {
     expect(ois.exc).toBeUndefined();
   });
 
+  it('esperluette proposée ; une seconde analyse ne recrée pas les règles déjà écrites', () => {
+    const lx = new Lexicon(['faisait', 'pensais', 'doit', 'et', 'comme']);
+    const dd = doc('faisoit pensois doit & cõme');
+    const s: Selection = { chosen: new Map([['oi-ai', 0], ['tilde', 0], ['amp', 0]]), exc: new Map([['oi-ai', new Set(['doit'])]]) };
+    const an1 = analyse(dd, lx, [], s);
+    expect(ev(an1, 'amp').gains[0]).toMatchObject({ from: '&', to: 'et' });
+    const first = rulesFor(an1, s).map((r, i) => ({ ...r, id: 'r' + i }));
+    expect(first.map((r) => r.from)).toEqual(['&', 'õ', 'oit', 'ois']);
+    const an2 = analyse(dd, lx, first, s);
+    expect([...an2.present].sort()).toEqual(['amp', 'oi-ai', 'tilde']);
+    expect(rulesFor(an2, s)).toEqual([]);
+  });
+
   it('mémoire : un changement en fin de liste ne recalcule pas le début', () => {
     const cache = newCache();
     const s = none();
@@ -98,7 +111,7 @@ describe('analyse du texte', () => {
   });
 
   it('proposition retenue d’office : des formes gagnées, pas trop d’exceptions', () => {
-    expect(worthIt({ touched: 3, touchedN: 3, gains: [{} as never], gainN: 5, losses: [{} as never, {} as never], lossN: 9, others: 0, othersEx: [], perRule: [1] })).toBe(true);
-    expect(worthIt({ touched: 3, touchedN: 3, gains: [{} as never], gainN: 5, losses: [{} as never, {} as never, {} as never], lossN: 3, others: 0, othersEx: [], perRule: [1] })).toBe(false);
+    expect(worthIt({ touched: 3, touchedN: 3, gains: [{} as never], gainN: 5, losses: [{} as never, {} as never], lossN: 9, others: 0, othersEx: [], perRule: [1], exists: [false] })).toBe(true);
+    expect(worthIt({ touched: 3, touchedN: 3, gains: [{} as never], gainN: 5, losses: [{} as never, {} as never, {} as never], lossN: 3, others: 0, othersEx: [], perRule: [1], exists: [false] })).toBe(false);
   });
 });

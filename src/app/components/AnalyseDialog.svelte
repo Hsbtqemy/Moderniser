@@ -33,8 +33,11 @@
     sel = s;
     ready = true;
   }
+  // calcul différé d'un instant, pour afficher « Analyse du texte… » ; annulé si la fenêtre se ferme avant
   $effect(() => {
-    if (lexReady && !ready) setTimeout(defaults, 0);
+    if (!lexReady || ready) return;
+    const t = setTimeout(defaults, 0);
+    return () => clearTimeout(t);
   });
 
   const an = $derived(ready ? run(sel) : null);
@@ -125,7 +128,9 @@
   </nav>
 
   <div class="body">
-    {#if !lexReady}
+    {#if a.lexiconStatus === 'erreur' || (a.lexiconStatus === 'pret' && !a.lexicon.size)}
+      <p class="note bad">Aucun lexique n'est disponible : l'analyse en a besoin pour savoir quels mots sont déjà modernes. Rechargez la page, ou chargez un lexique depuis l'onglet Profils.</p>
+    {:else if !lexReady}
       <p class="note">Le lexique se charge : l'analyse commence dès qu'il est prêt.</p>
     {:else if !an}
       <p class="note">Analyse du texte…</p>

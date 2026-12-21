@@ -134,6 +134,8 @@ export interface Eval {
   othersEx: FormEx[];
   /** Pour chaque règle de la version, nombre de formes qu'elle change. */
   perRule: number[];
+  /** Pour chaque règle de la version : une règle identique est-elle déjà écrite ? */
+  exists: boolean[];
 }
 
 export interface CharCount {
@@ -209,7 +211,8 @@ function makeBase(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], preKey: 
     if (firstW[f] < 0) firstW[f] = w;
   }
   const ids: number[] = [];
-  for (let f = 0; f < nForms; f++) if (count[f] && /\p{L}/u.test(doc.forms[f])) ids.push(f);
+  // « & » se traite comme un mot, sans être une lettre
+  for (let f = 0; f < nForms; f++) if (count[f] && /[\p{L}&]/u.test(doc.forms[f])) ids.push(f);
 
   const memo = new Map<string, boolean>();
   const known = (x: string) => {
@@ -283,14 +286,12 @@ export function analyse(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], se
 
   let key = '';
   catalog.forEach((entry, idx) => {
-    const isPresent = existing.some((r) => !r.off && entry.versions[0].rules.every((sp) => sameSub(r, sp)));
-    if (isPresent) present.add(entry.id);
     let ev: Eval[];
     if (cache.keys[idx] === key && cache.curs[idx] === cur) ev = cache.evs[idx];
     else {
       ev = entry.versions.map((v) => {
         const comp = v.rules.map((sp, k) => compileRule({ ...sp, id: entry.id + k }, lex));
-        const e: Eval = { touched: 0, touchedN: 0, gains: [], gainN: 0, losses: [], lossN: 0, others: 0, othersEx: [], perRule: comp.map(() => 0) };
+        const e: Eval = { touched: 0, touchedN: 0, gains: [], gainN: 0, losses: [], lossN: 0, others: 0, othersEx: [], perRule: comp.map(() => 0), exists: [] };
         for (let i = 0; i < ids.length; i++) {
           const s = cur[i];
           const f = ids[i];
@@ -334,11 +335,20 @@ export function analyse(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], se
       // les entrées suivantes sont à recalculer
       cache.keys.length = idx + 1;
     }
+    // règles déjà écrites : appliquées d'emblée (elles ne touchent alors plus rien) ; l'entrée est « déjà là »
+    // si l'une de ses versions n'a plus rien à proposer que ces règles-là
+    const has = (sp: Spec) => existing.some((r) => !r.off && sameSub(r, sp));
+    for (const [k, v] of entry.versions.entries()) ev[k].exists = v.rules.map(has);
+    const isPresent =
+      entry.step === 'accents'
+        ? existing.some((r) => !r.off && r.kind === 'lex')
+        : ev.some((e) => e.exists.some(Boolean) && e.exists.every((x, j) => x || e.perRule[j] === 0));
+    if (isPresent) present.add(entry.id);
     evals.set(entry.id, ev);
 
-    // si l'entrée est retenue (ou déjà présente), le texte avance : les suivantes sont mesurées après elle
-    const vi = isPresent ? 0 : sel.chosen.get(entry.id);
-    const exc = isPresent ? new Set<string>() : (sel.exc.get(entry.id) ?? new Set<string>());
+    // si l'entrée est retenue, le texte avance : les suivantes sont mesurées après elle
+    const vi = isPresent ? undefined : sel.chosen.get(entry.id);
+    const exc = sel.exc.get(entry.id) ?? new Set<string>();
     key += '|' + entry.id + ':' + (vi ?? '-') + ':' + [...exc].sort().join(',');
     if (vi !== undefined && entry.step !== 'accents') {
       // état suivant : réutilisé tel quel si la réponse n'a pas changé
@@ -391,8 +401,8 @@ export function rulesFor(an: Analysis, sel: Selection, catalog: CatalogEntry[] =
     const ev = an.evals.get(entry.id)?.[vi];
     const exc = [...(sel.exc.get(entry.id) ?? [])];
     entry.versions[vi].rules.forEach((sp, k) => {
-      // une règle de la version qui ne touche aucun mot du texte n'est pas créée
-      if (ev && !ev.perRule[k]) return;
+      // une règle qui ne touche aucun mot du texte, ou qui est déjà écrite, n'est pas créée
+      if (ev && (!ev.perRule[k] || ev.exists[k])) return;
       const r: Spec = { ...sp };
       const c = compileRule({ ...sp, id: 'x' });
       // exceptions : seulement les formes que cette règle-ci changerait

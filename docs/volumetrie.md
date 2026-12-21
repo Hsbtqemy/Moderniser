@@ -55,6 +55,18 @@ Mesures dans Chromium (sans écran), sur le même corpus ouvert comme fichier te
 
 Tas JavaScript de la page : environ 105 Mo. Seuls les blocs visibles sont dans la page (liste virtuelle) ; le défilement reste immédiat.
 
+## Assistant « Analyser le texte »
+
+Même corpus (443 000 mots, 33 268 formes distinctes), dans Chromium :
+
+| Action | Temps |
+|---|---|
+| Ouverture : analyse complète et réponses par défaut | 3,8 s |
+| Cocher ou décocher une proposition du milieu du questionnaire | 0,6 s |
+| Changer une proposition de la fin (accents, z final) | moins de 0,1 s |
+
+L'analyse travaille sur les formes distinctes, non sur les mots. Elle garde en mémoire l'état du texte avant chaque proposition : une réponse changée ne fait recalculer que les propositions placées après. Sur un texte de quelques milliers de mots, tout est immédiat.
+
 ## Comment c'est obtenu
 
 - **Regroupement.** La forme modernisée d'un mot ne dépend que de sa forme d'origine et des décisions prises pour lui. Les mots sont donc regroupés par (forme, décisions). Au départ, il y a autant de groupes que de formes distinctes : 33 377 pour 443 153 mots.
