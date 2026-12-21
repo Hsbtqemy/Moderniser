@@ -45,7 +45,10 @@ describe('atelier', () => {
   it('portée : section et paragraphe', () => {
     const a = fresh();
     a.cur = 3;
-    expect(a.scopes.map((s) => s.v)).toEqual(['all', 's1', 3]);
+    expect(a.scopes.map((s) => s.v)).toEqual(['all', 's0', 's2', 3]);
+    const ch = a.doc!.blocks.findIndex((b) => b.text.startsWith('CHAPITRE III'));
+    a.cur = ch + 1;
+    expect(a.scopes.map((s) => s.v)).toEqual(['all', 's' + a.heads[3], 's' + a.heads[5], 's' + ch, ch + 1]);
     a.setScope(3);
     expect(a.counts.get('ex-s')!).toBeLessThan(a.engine!.counts().get('ex-s')!);
   });
@@ -151,7 +154,7 @@ describe('atelier', () => {
 
   it('relecture : relu, puis « à revoir » quand le bloc change', () => {
     const a = fresh();
-    const b = 2;
+    const b = 3;
     a.toggleReviewed(b);
     expect(a.review.get(b)).toBe('done');
     a.openPreview('ex-s');

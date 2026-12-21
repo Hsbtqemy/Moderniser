@@ -131,7 +131,7 @@
   <p class="note">{texts[tab]}</p>
   <input type="file" accept={accept[tab]} onchange={onFile} aria-label="Choisir un fichier" />
   {#if tab === 'texte'}
-    <button type="button" class="btn-link" onclick={sample}>Essayer avec un exemple (Descartes, 1637)</button>
+    <button type="button" class="btn-link" onclick={sample}>Essayer avec un exemple (Descartes, François de Sales)</button>
   {/if}
   {#if !imp && !proj && !prof && !lex}
     <p class="note other">

@@ -252,6 +252,22 @@ export class Atelier {
     return -1;
   }
 
+  /** Titres englobant le bloc b, du plus haut niveau au plus bas. */
+  sectionsOf(b: number): number[] {
+    const d = this.doc;
+    if (!d) return [];
+    const out: number[] = [];
+    let lv = Infinity;
+    for (let i = b; i >= 0 && lv > 1; i--) {
+      const x = d.blocks[i];
+      if (x?.role === 'head' && (x.level ?? 1) < lv) {
+        out.unshift(i);
+        lv = x.level ?? 1;
+      }
+    }
+    return out;
+  }
+
   blockPlain(b: number): string {
     return (this.doc?.blocks[b]?.text ?? '').replace(/\uE000/g, '');
   }
@@ -266,8 +282,8 @@ export class Atelier {
     const out: Array<{ v: ScopeSel; label: string }> = [{ v: 'all', label: 'Texte entier' }];
     const d = this.doc;
     if (!d) return out;
-    const h = this.sectionOf(this.cur);
-    if (h >= 0) out.push({ v: `s${h}`, label: this.scopeName(`s${h}`) });
+    // toutes les sections qui contiennent le bloc courant, de la plus large à la plus étroite (œuvre, partie, chapitre)
+    for (const h of this.sectionsOf(this.cur)) out.push({ v: `s${h}`, label: short(this.blockPlain(h), 30) });
     if (d.blocks[this.cur] && d.blocks[this.cur].role !== 'head') out.push({ v: this.cur, label: this.labels[this.cur] });
     if (!out.some((x) => x.v === this.scope)) out.push({ v: this.scope, label: this.scopeName(this.scope) });
     return out;
@@ -349,7 +365,7 @@ export class Atelier {
   /** L'extrait de Descartes avec les règles d'exemple : on voit tout de suite des propositions. */
   openSample() {
     const rules = this.engine ? this.engine.ruleDefs.map((r) => ({ ...r })) : [];
-    this.newProject(sampleBlocks(), { title: SAMPLE_NAME, source: 'FreEM Norm, CC BY 4.0', file: 'descartes-1637' }, rules, this.profils);
+    this.newProject(sampleBlocks(), { title: SAMPLE_NAME, source: 'FreEM Norm, CC BY 4.0', file: 'textes-essai' }, rules, this.profils);
     if (!this.profils.some((p) => p.id === EXAMPLE_PROFILE.profil.id)) this.adoptProfile(EXAMPLE_PROFILE, null);
   }
 

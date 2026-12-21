@@ -124,7 +124,7 @@
           <div class="rules">
             {#each plan as pl (pl.h)}
               <button type="button" class="row" aria-current={pl.on} style={'padding-left:' + (8 + (pl.lv - 1) * 12) + 'px'} onclick={() => a.goTo(pl.h)}>
-                <span class="pl">{pl.label}</span><span class="n">{pl.meta}</span>
+                <span class="pl" title={pl.label}>{pl.label}</span><span class="n">{pl.meta}</span>
               </button>
             {/each}
           </div>
@@ -183,7 +183,7 @@
   .name { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
   .prof { font-size: 11px; color: var(--muted); }
   .n { flex: none; font-size: 12px; color: var(--muted); padding-top: 3px; }
-  .pl { min-width: 0; overflow-wrap: anywhere; }
+  .pl { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .stat { margin: 0; font-size: 13px; color: var(--muted); }
   .stat strong { color: var(--ink); }
   .prow { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid #edebe6; }

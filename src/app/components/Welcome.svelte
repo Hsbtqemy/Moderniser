@@ -9,7 +9,7 @@
     <button type="button" class="btn-primary" onclick={() => (a.side = { kind: 'open', tab: 'texte' })}>Ouvrir mon texte…</button>
     <button type="button" class="btn" onclick={() => a.openSample()}>Essayer avec un exemple</button>
   </div>
-  <p class="note">L'exemple : un extrait du <em>Discours de la méthode</em> (1637), avec quelques règles toutes prêtes. Un travail déjà commencé se rouvre depuis <button type="button" class="btn-link" onclick={() => (a.side = { kind: 'open', tab: 'projet' })}>Ouvrir un projet</button>.</p>
+  <p class="note">L'exemple : le début du <em>Discours de la méthode</em> (Descartes, 1637) et six chapitres de l'<em>Introduction à la vie dévote</em> (François de Sales, 1641), environ 7 700 mots en parties et chapitres, avec quelques règles toutes prêtes. Un travail déjà commencé se rouvre depuis <button type="button" class="btn-link" onclick={() => (a.side = { kind: 'open', tab: 'projet' })}>Ouvrir un projet</button>.</p>
 </main>
 
 <style>

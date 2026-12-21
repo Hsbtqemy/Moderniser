@@ -53,7 +53,7 @@ Le code est dans [`src/app`](src/app) (Svelte 5). `npm run dev` lance l'atelier 
 
 - **Peu de réglages à l'arrivée.** L'accueil propose d'ouvrir son texte ou d'essayer l'exemple (texte et règles chargés ensemble). Tant qu'aucune règle n'existe, le volet de droite donne les premiers pas. La partie du texte travaillée, la navigation dans les propositions, la relecture et le journal n'apparaissent qu'une fois utiles ; la légende et les raccourcis sont derrière le bouton « ? » ; dans l'éditeur de règle, tout ce qui dépasse « remplacer… par… » est replié dans « Options » (ouvertes d'emblée si la règle en utilise).
 - **Trois colonnes.** À gauche, en onglets : les règles (partie du texte travaillée, liste dans l'ordre d'application, nombre d'occurrences), le plan (sections et blocs relus), les profils et le lexique. Au centre, l'original verrouillé et la version modernisée, bloc à bloc. À droite, le volet de travail. Les volets latéraux se replient.
-- **Aperçu avant application.** Un clic sur une règle montre ses changements dans la portée choisie (texte entier, section, paragraphe) : surlignés dans le texte, listés avec leur contexte, à cocher ou décocher, variantes à choisir mot par mot. Rien ne s'applique sans « Appliquer ».
+- **Aperçu avant application.** Un clic sur une règle montre ses changements dans la partie choisie (texte entier, chacune des sections qui contiennent le paragraphe courant — œuvre, partie, chapitre —, ou le paragraphe seul) : surlignés dans le texte, listés avec leur contexte, à cocher ou décocher, variantes à choisir mot par mot. Rien ne s'applique sans « Appliquer ».
 - **Fiche du mot.** Un clic sur un mot : son parcours (chaque règle qui l'a changé), les propositions des règles (ici, ou partout), les autres formes du lexique, la correction à la main. Après une correction, l'atelier propose la même ailleurs, avec aperçu.
 - **Éditeur de règle.** L'effet s'affiche dans le texte pendant l'écriture ; formes à exclure, exceptions, exemples et contre-exemples vérifiés, ordre d'application, et mots déjà traités dont la forme changerait. Les règles d'un profil partagé sont verrouillées : on les copie dans le texte pour les modifier, ou on les désactive pour ce texte.
 - **Relecture et navigation.** Bloc relu (bouton « Relu ? » au survol du bloc, ou <kbd>R</kbd>) ou à revoir (s'il a changé depuis), filtre « non relus seulement », recherche (le s long est trouvé par « s »), proposition suivante et précédente.
@@ -61,7 +61,7 @@ Le code est dans [`src/app`](src/app) (Svelte 5). `npm run dev` lance l'atelier 
 - **Enregistrement.** Le travail s'enregistre seul dans le navigateur et reprend à la prochaine ouverture ; « Enregistrer le projet » le télécharge dans un fichier. Le journal garde chaque opération et permet de l'annuler.
 - **Gros textes.** Seuls les blocs visibles sont dans la page. Sur 443 000 mots, chaque action prend moins d'une seconde et demie (voir [`docs/volumetrie.md`](docs/volumetrie.md)).
 
-Pour essayer : « Essayer avec un exemple » sur la page d'accueil.
+Pour essayer : « Essayer avec un exemple » sur la page d'accueil (deux textes de 1637 et 1641, en parties et chapitres, avec un profil de règles d'exemple).
 
 ## Le lexique fourni
 
@@ -154,6 +154,8 @@ npm run bench -- --lexique chemin/vers/formes.txt
 ## Données de test
 
 Le dépôt contient un extrait du corpus **FreEM Norm** (Simon Gabay, Philippe Gambette, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), DOI [10.5281/zenodo.5865427](https://doi.org/10.5281/zenodo.5865427)) : le début du *Discours de la méthode* de Descartes (1637). Détails dans [`tests/fixtures/README.md`](tests/fixtures/README.md).
+
+L'exemple de l'atelier ([`src/app/exemple.txt`](src/app/exemple.txt), environ 7 700 mots) vient du même corpus : le *Discours de la méthode* (avertissement, première partie, début de la seconde) et l'*Introduction à la vie dévote* de François de Sales (éd. 1641 : oraison dédicatoire, première partie, chapitres I à VI, en extraits). Il est produit par [`scripts/exemple/build.py`](scripts/exemple/build.py), qui en décrit les choix : les paragraphes de la première partie du Discours sont ceux de l'édition, les autres sont regroupés de façon approximative, et les titres « Seconde partie » et « CHAPITRE n. Titre » sont mis en forme par l'atelier.
 
 ## Licence
 
