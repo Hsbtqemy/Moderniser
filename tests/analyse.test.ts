@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { analyse, CATALOG, compileRule, formsOf, Lexicon, newCache, rulesFor, worthIt, type Selection } from '../src/engine';
+import { docFromSource } from '../src/io';
+
+const LEX = new Lexicon(['est', 'avoir', 'avec', 'un', 'une', 'je', 'jamais', 'lui', 'point', 'doit', 'faisait', 'pensais', 'être', 'même', 'y', 'vouant', 'comme', 'âme', 'esprit', 'le', 'bon', 'sens', 'si', 'se', 'sont']);
+const doc = (t: string) => docFromSource([{ role: 'p', runs: [{ t, f: '' }] }]);
+const none = (): Selection => ({ chosen: new Map(), exc: new Map() });
+const ev = (an: ReturnType<typeof analyse>, id: string, v = 0) => an.evals.get(id)![v];
+
+describe('analyse du texte', () => {
+  const d = doc('Le bon ſens eſt ſi auoir auec vn vne ie iamais luy y point doit faiſoit penſois eſtre meſme cõme vouant eſprit ame');
+
+  it('caractères anciens et formes inconnues', () => {
+    const an = analyse(d, LEX, [], none());
+    expect(an.chars.map((c) => c.c)).toEqual(expect.arrayContaining(['ſ', 'õ']));
+    expect(an.chars.find((c) => c.c === 'ſ')!.handled).toBe(true);
+    expect(ev(an, 's-long').gains.map((x) => x.to)).toEqual(expect.arrayContaining(['sens', 'est', 'si']));
+  });
+
+  it('chaque proposition est mesurée après les précédentes retenues', () => {
+    const s = none();
+    // « eſtre » n'atteint « être » qu'avec ſ → s, puis le s muet, puis les accents
+    expect(ev(analyse(d, LEX, [], s), 's-muet').gains.length).toBe(0);
+    s.chosen.set('s-long', 0);
+    const an = analyse(d, LEX, [], s);
+    expect(ev(an, 's-muet').gains.map((x) => x.from)).toEqual(expect.arrayContaining(['estre', 'mesme']));
+    // formes déjà correctes que la règle abîmerait : exceptions proposées
+    expect(ev(an, 's-muet').losses.map((x) => x.from)).toEqual(expect.arrayContaining(['est']));
+    expect(ev(an, 'uv-mid').gains.map((x) => x.to)).toEqual(expect.arrayContaining(['avoir', 'avec']));
+    expect(ev(an, 'uv-mid').losses.map((x) => x.from)).toEqual(['vouant']);
+  });
+
+  it('versions : terminaisons ou partout, avec leur bilan', () => {
+    const s = none();
+    s.chosen.set('s-long', 0);
+    const an = analyse(d, LEX, [], s);
+    const [fins, partout] = an.evals.get('oi-ai')!;
+    expect(fins.gains.map((x) => x.to)).toEqual(expect.arrayContaining(['faisait', 'pensais']));
+    expect(fins.losses.map((x) => x.from)).toEqual(['doit']);
+    expect(partout.losses.map((x) => x.from).sort()).toEqual(['doit', 'point']);
+  });
+
+  it('un mot qui garde un caractère ancien n’est jamais reconnu ; tilde au choix', () => {
+    const an = analyse(d, LEX, [], none());
+    expect(ev(an, 'tilde').gains[0]).toMatchObject({ from: 'cõme', to: 'comme' });
+    expect(ev(an, 'tilde').losses).toEqual([]);
+  });
+
+  it('règles déjà écrites : appliquées d’abord, l’entrée est signalée', () => {
+    const an = analyse(d, LEX, [{ id: 'x', kind: 'sub', from: 'ſ', to: 's' }], none());
+    expect(an.present.has('s-long')).toBe(true);
+    expect(ev(an, 's-muet').gains.length).toBeGreaterThan(0);
+  });
+
+  it('règles produites : exceptions, exemple et contre-exemple tirés du texte, vérifiés', () => {
+    const s = none();
+    s.chosen.set('s-long', 0);
+    let an = analyse(d, LEX, [], s);
+    s.chosen.set('uv-mid', 0);
+    s.exc.set('uv-mid', new Set(ev(an, 'uv-mid').losses.map((x) => x.from.toLowerCase())));
+    an = analyse(d, LEX, [], s);
+    const rules = rulesFor(an, s);
+    const uv = rules.find((r) => r.from === 'u')!;
+    expect(uv.exc).toEqual(['vouant']);
+    expect(uv.cex).toEqual(['vouant']);
+    const c = compileRule({ ...uv, id: 'u' });
+    for (const x of uv.ex ?? []) expect(formsOf(c, x.a, x.a)).toContain(x.b);
+    for (const w of uv.cex ?? []) expect(formsOf(c, w, w)).toEqual([w]);
+  });
+
+  it('version à plusieurs règles : seules celles qui touchent le texte, chacune avec ses exceptions', () => {
+    const s = none();
+    s.chosen.set('s-long', 0);
+    s.chosen.set('tilde', 0);
+    s.chosen.set('oi-ai', 0);
+    let an = analyse(d, LEX, [], s);
+    s.exc.set('oi-ai', new Set(ev(an, 'oi-ai').losses.map((x) => x.from.toLowerCase())));
+    an = analyse(d, LEX, [], s);
+    const rules = rulesFor(an, s);
+    expect(rules.filter((r) => r.cat === 'Abréviations').map((r) => r.from)).toEqual(['õ']);
+    const oit = rules.find((r) => r.from === 'oit')!;
+    const ois = rules.find((r) => r.from === 'ois')!;
+    expect(oit.exc).toEqual(['doit']);
+    expect(ois.exc).toBeUndefined();
+  });
+
+  it('mémoire : un changement en fin de liste ne recalcule pas le début', () => {
+    const cache = newCache();
+    const s = none();
+    s.chosen.set('s-long', 0);
+    const a1 = analyse(d, LEX, [], s, CATALOG, cache);
+    s.chosen.set('y-end', 0);
+    const a2 = analyse(d, LEX, [], s, CATALOG, cache);
+    expect(a2.evals.get('uv-mid')).toBe(a1.evals.get('uv-mid'));
+    expect(a2.evals.get('accents')).not.toBe(a1.evals.get('accents'));
+    // même résultat qu'un calcul complet
+    expect(JSON.stringify([...a2.evals])).toBe(JSON.stringify([...analyse(d, LEX, [], s).evals]));
+  });
+
+  it('proposition retenue d’office : des formes gagnées, pas trop d’exceptions', () => {
+    expect(worthIt({ touched: 3, touchedN: 3, gains: [{} as never], gainN: 5, losses: [{} as never, {} as never], lossN: 9, others: 0, othersEx: [], perRule: [1] })).toBe(true);
+    expect(worthIt({ touched: 3, touchedN: 3, gains: [{} as never], gainN: 5, losses: [{} as never, {} as never, {} as never], lossN: 3, others: 0, othersEx: [], perRule: [1] })).toBe(false);
+  });
+});

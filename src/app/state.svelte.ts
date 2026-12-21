@@ -105,6 +105,8 @@ export class Atelier {
   leftTab = $state<LeftTab>('regles');
   side = $state<SidePanel>(null);
   tab = $state<'apercu' | 'journal'>('apercu');
+  /** Assistant « Analyser le texte » ouvert. */
+  analyseOpen = $state(false);
   scope = $state<ScopeSel>('all');
   cur = $state(0);
   sel = $state<number | null>(null);
@@ -369,6 +371,38 @@ export class Atelier {
     if (!this.profils.some((p) => p.id === EXAMPLE_PROFILE.profil.id)) this.adoptProfile(EXAMPLE_PROFILE, null);
   }
 
+  /** Ouvre l'assistant d'analyse (pas pendant l'écriture d'une règle). */
+  openAnalyse() {
+    if (!this.engine || !this.leaveEdit()) return;
+    this.analyseOpen = true;
+  }
+
+  /**
+   * Crée les règles retenues dans l'assistant, sans rien appliquer. Elles
+   * entrent dans « Ce texte », avant la première règle d'accents (qui doit
+   * passer en dernier) ; une nouvelle règle d'accents va en fin de liste.
+   */
+  createRules(specs: Array<Omit<RuleDef, 'id' | 'prof'>>): number {
+    const e = this.engine;
+    if (!e || !specs.length) return 0;
+    if (!this.leaveEdit()) return 0;
+    const defs: RuleDef[] = specs.map((sp) => ({ ...sp, id: 't' + this.seq++, prof: 'texte' }));
+    const rules = [...e.ruleDefs];
+    const graph = defs.filter((r) => r.kind !== 'lex');
+    const at = rules.findIndex((r) => r.kind === 'lex' && !r.off);
+    if (at < 0) rules.push(...graph);
+    else rules.splice(at, 0, ...graph);
+    rules.push(...defs.filter((r) => r.kind === 'lex'));
+    e.setRules(rules);
+    this.preview = null;
+    this.sel = null;
+    this.leftTab = 'regles';
+    this.leftOpen = true;
+    this.notice = defs.length + (defs.length > 1 ? ' règles créées' : ' règle créée') + ' : rien n’est appliqué. Cliquez sur chacune, dans l’ordre, pour vérifier son aperçu.';
+    this.touch();
+    return defs.length;
+  }
+
   openProject(data: unknown) {
     const l = loadProject(data, this.lexicon);
     this.reset();
@@ -398,6 +432,7 @@ export class Atelier {
     this.q = '';
     this.side = null;
     this.notice = '';
+    this.analyseOpen = false;
   }
 
   projectData() {

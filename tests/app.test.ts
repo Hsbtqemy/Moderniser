@@ -42,6 +42,23 @@ describe('atelier', () => {
     expect(a.engine!.ruleDefs.filter((r) => r.id === 'ex-s').length).toBe(1);
   });
 
+  it('assistant : règles créées dans ce texte, avant la règle d’accents, sans rien appliquer', () => {
+    const a = fresh();
+    const before = a.stats.modified;
+    const n = a.createRules([
+      { kind: 'sub', cat: 'Graphie', from: 'y', to: 'i', pos: 'end' },
+      { kind: 'lex', cat: 'Accents', choice: 'each' },
+    ]);
+    expect(n).toBe(2);
+    const ids = a.engine!.ruleDefs.map((r) => r.id);
+    const y = a.engine!.ruleDefs.find((r) => r.from === 'y')!;
+    expect(y.prof).toBe('texte');
+    expect(ids.indexOf(y.id)).toBeLessThan(ids.indexOf('ex-lex'));
+    expect(a.engine!.ruleDefs[ids.length - 1].kind).toBe('lex');
+    expect(a.stats.modified).toBe(before);
+    expect(a.counts.get(y.id)).toBeGreaterThan(0);
+  });
+
   it('portée : section et paragraphe', () => {
     const a = fresh();
     a.cur = 3;

@@ -8,6 +8,7 @@
   import RightPanel from './app/components/RightPanel.svelte';
   import Welcome from './app/components/Welcome.svelte';
   import Icon from './app/components/Icon.svelte';
+  import AnalyseDialog from './app/components/AnalyseDialog.svelte';
 
   let ready = $state(false);
 
@@ -24,7 +25,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (!a.engine || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!a.engine || a.analyseOpen || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target as HTMLElement;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) {
       if (e.key === 'Escape') t.blur();
@@ -81,6 +82,8 @@
   {#if a.notice}
     <div class="notice" role="status"><span>{a.notice}</span><button type="button" class="btn-ghost" onclick={() => (a.notice = '')}>Fermer</button></div>
   {/if}
+
+  {#if a.analyseOpen && a.engine}<AnalyseDialog />{/if}
 
   <div class="cols">
     {#if !ready}

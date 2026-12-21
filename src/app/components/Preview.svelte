@@ -61,7 +61,7 @@
   {#if !pv && !nRules}
     <h2 class="h2">Premiers pas</h2>
     <ol class="steps">
-      <li><strong>Écrire une règle</strong>, par exemple «&nbsp;ſ&nbsp;» remplacé par «&nbsp;s&nbsp;» : bouton <em>Nouvelle règle</em> à gauche. Ou <button type="button" class="btn-link" onclick={loadExample}>charger les règles d'exemple</button>.</li>
+      <li><strong>Écrire des règles</strong> : laissez l'atelier <button type="button" class="btn-link" onclick={() => a.openAnalyse()}>analyser le texte</button> et proposer des règles chiffrées, ou écrivez-les vous-même (bouton <em>Nouvelle règle</em> à gauche, par exemple «&nbsp;ſ&nbsp;» remplacé par «&nbsp;s&nbsp;»). Pour essayer : <button type="button" class="btn-link" onclick={loadExample}>règles d'exemple</button>.</li>
       <li><strong>Vérifier l'aperçu</strong> : chaque changement proposé s'affiche ici, avec son contexte. Décochez ceux qui ne conviennent pas.</li>
       <li><strong>Appliquer</strong> : seuls les changements cochés passent dans la version modernisée. Tout reste annulable.</li>
     </ol>

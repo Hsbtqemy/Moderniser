@@ -38,10 +38,12 @@
   const nDone = $derived([...a.review.values()].filter((x) => x === 'done').length);
   const nAgain = $derived([...a.review.values()].filter((x) => x === 'again').length);
 
-  const nRules = $derived.by(() => {
+  // le moteur n'est pas réactif : la liste suit le compteur de changements (copie, pour que l'affichage la voie changer)
+  const rules = $derived.by(() => {
     void a.rev;
-    return a.engine?.rules.length ?? 0;
+    return [...(a.engine?.rules ?? [])];
   });
+  const nRules = $derived(rules.length);
   const profRules = (id: string) => a.engine?.ruleDefs.filter((r) => (r.prof ?? 'texte') === id).length ?? 0;
   const exampleLoaded = $derived(a.profils.some((p) => p.id === EXAMPLE_PROFILE.profil.id));
   let err = $state('');
@@ -80,10 +82,11 @@
           <h2 class="h2">Règles</h2>
           <button type="button" class="btn" onclick={() => a.openEdit(null)}><Icon name="plus" size={14} />Nouvelle règle</button>
         </div>
+        <button type="button" class="btn-link analyse" onclick={() => a.openAnalyse()}>Analyser le texte pour proposer des règles…</button>
         {#if a.engine && nRules}
           <div class="occ">occurrences</div>
           <div class="rules">
-            {#each a.engine.rules as r, i (r.id)}
+            {#each rules as r, i (r.id)}
               {const n = $derived(a.counts.get(r.id) ?? 0)}
               <div class="rule">
                 <button
@@ -173,6 +176,7 @@
   .scopes { margin-top: 8px; }
   .scopes .seg { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .analyse { display: block; margin: 0 0 6px; text-align: left; }
   .occ { text-align: right; font-size: 12px; color: var(--muted); margin: 4px 44px 4px 0; }
   .rules { display: flex; flex-direction: column; gap: 1px; margin: 0 -8px; }
   .rule { display: flex; align-items: center; gap: 2px; }
