@@ -151,6 +151,8 @@ export interface Analysis {
   /** Formes distinctes et mots du texte. */
   forms: number;
   words: number;
+  /** Mots corrigés à la main, laissés de côté. */
+  manual: number;
   /** Formes non reconnues au départ (après les règles déjà écrites). */
   unknown: number;
   chars: CharCount[];
@@ -176,6 +178,7 @@ interface Base {
   doc: Doc;
   lex: Lexicon;
   preKey: string;
+  done: ReadonlySet<number> | undefined;
   ids: number[];
   count: Int32Array;
   firstW: Int32Array;
@@ -200,12 +203,14 @@ export interface AnalysisCache {
 
 export const newCache = (): AnalysisCache => ({ keys: [], curs: [], evs: [] });
 
-function makeBase(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], preKey: string, catalog: CatalogEntry[]): Base {
-  // formes distinctes, leurs occurrences, un mot de chacune
+function makeBase(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], preKey: string, catalog: CatalogEntry[], done: ReadonlySet<number> | undefined): Base {
+  // formes distinctes, leurs occurrences, un mot de chacune ; les mots corrigés à la main sont laissés de côté :
+  // aucune règle n'y touchera plus (la main l'emporte)
   const nForms = doc.forms.length;
   const count = new Int32Array(nForms);
   const firstW = new Int32Array(nForms).fill(-1);
   for (let w = 0; w < doc.wordForm.length; w++) {
+    if (done?.has(w)) continue;
     const f = doc.wordForm[w];
     count[f]++;
     if (firstW[f] < 0) firstW[f] = w;
@@ -255,18 +260,27 @@ function makeBase(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], preKey: 
   });
   let unknown = 0;
   for (const s of cur0) if (!known(s)) unknown++;
-  return { doc, lex, preKey, ids, count, firstW, chars: [...chars.values()].sort((a, b) => b.n - a.n), cur0, unknown, known, exact };
+  return { doc, lex, preKey, done, ids, count, firstW, chars: [...chars.values()].sort((a, b) => b.n - a.n), cur0, unknown, known, exact };
 }
 
 /**
  * Analyse le texte.
  * @param existing règles déjà écrites (appliquées d'abord, sauf la règle d'accents)
  * @param cache mémoire d'un appel à l'autre (facultative)
+ * @param done mots corrigés à la main : laissés de côté (facultatif)
  */
-export function analyse(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], sel: Selection, catalog: CatalogEntry[] = CATALOG, cache: AnalysisCache = newCache()): Analysis {
+export function analyse(
+  doc: Doc,
+  lex: Lexicon,
+  existing: readonly RuleDef[],
+  sel: Selection,
+  catalog: CatalogEntry[] = CATALOG,
+  cache: AnalysisCache = newCache(),
+  done?: ReadonlySet<number>,
+): Analysis {
   const preKey = JSON.stringify(existing.filter((r) => !r.off));
-  if (!cache.base || cache.base.doc !== doc || cache.base.lex !== lex || cache.base.preKey !== preKey) {
-    cache.base = makeBase(doc, lex, existing, preKey, catalog);
+  if (!cache.base || cache.base.doc !== doc || cache.base.lex !== lex || cache.base.preKey !== preKey || cache.base.done !== done) {
+    cache.base = makeBase(doc, lex, existing, preKey, catalog, done);
     cache.keys = [];
     cache.curs = [];
     cache.evs = [];
@@ -370,7 +384,7 @@ export function analyse(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], se
   }
   remaining.sort((a, b) => b.n - a.n);
 
-  return { forms: ids.length, words: doc.wordForm.length, unknown: cache.base.unknown, chars: cache.base.chars, evals, remaining, present };
+  return { forms: ids.length, words: doc.wordForm.length, manual: done?.size ?? 0, unknown: cache.base.unknown, chars: cache.base.chars, evals, remaining, present };
 }
 
 /**

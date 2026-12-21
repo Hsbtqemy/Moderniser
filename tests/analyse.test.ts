@@ -112,6 +112,18 @@ describe('analyse du texte', () => {
     expect(r.exc?.sort()).toEqual(['benediction', 'predictions']);
   });
 
+  it('relance : les mots corrigés à la main sont laissés de côté', () => {
+    const d2 = doc('vn vne vn luy');
+    const all = analyse(d2, LEX, [], none());
+    expect(ev(all, 'vu-start').gainN).toBe(3);
+    // le premier « vn » et « luy » ont été corrigés à la main
+    const an = analyse(d2, LEX, [], none(), CATALOG, newCache(), new Set([0, 3]));
+    expect(an.manual).toBe(2);
+    expect(ev(an, 'vu-start').gainN).toBe(2);
+    expect(ev(an, 'y-end').touched).toBe(0);
+    expect(an.remaining.map((x) => x.orig)).not.toContain('luy');
+  });
+
   it('mémoire : un changement en fin de liste ne recalcule pas le début', () => {
     const cache = newCache();
     const s = none();

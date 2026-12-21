@@ -3,6 +3,7 @@
   import { analyse, bestVersion, CATALOG, newCache, rulesFor, STEPS, worthIt, autoLabel, type Analysis, type CatalogEntry, type Selection, type Step } from '../../engine';
   import { contextOf } from '../../io';
   import Icon from './Icon.svelte';
+  import { untrack } from 'svelte';
 
   // ------------------------------------------------------------ analyse
   // Le questionnaire ne fait qu'écrire des règles : rien n'est appliqué au texte.
@@ -16,7 +17,10 @@
     void a.rev;
     return a.engine?.ruleDefs ?? [];
   };
-  const run = (s: Selection): Analysis => analyse(a.engine!.doc, a.lexicon, existing(), s, CATALOG, cache);
+  // mots corrigés à la main : aucune règle n'y touchera, l'analyse les laisse de côté (lu une fois, à l'ouverture)
+  const done = untrack(() => new Set(a.engine?.manualWords() ?? []));
+  const nExisting = untrack(() => (a.engine?.ruleDefs ?? []).filter((r) => !r.off).length);
+  const run = (s: Selection): Analysis => analyse(a.engine!.doc, a.lexicon, existing(), s, CATALOG, cache, done);
 
   // réponses par défaut, entrée par entrée : chacune est mesurée après les précédentes
   function defaults() {
@@ -132,7 +136,7 @@
   <header class="head">
     <div>
       <h2 id="analyse-titre" class="title">Analyser le texte</h2>
-      <p class="note">Des règles proposées d'après le lexique moderne. Rien n'est appliqué au texte.</p>
+      <p class="note">Des règles proposées d'après le lexique moderne. Rien n'est appliqué au texte.{#if nExisting}{' '}Le texte est analysé tel que vos {fmt(nExisting)} règles le laissent{done.size ? ', sans les ' + fmt(done.size) + ' mots corrigés à la main' : ''}.{/if}</p>
     </div>
     <button type="button" class="btn-ghost icon-btn" aria-label="Fermer sans créer de règle" onclick={() => (a.analyseOpen = false)}><Icon name="close" /></button>
   </header>
@@ -151,7 +155,7 @@
     {:else if !an}
       <p class="note">Analyse du texte…</p>
     {:else if view === 'fin'}
-      <p class="lead">{specs.length ? fmt(specs.length) + (specs.length > 1 ? ' règles seront créées' : ' règle sera créée') + ', dans cet ordre :' : 'Aucune règle retenue.'}</p>
+      <p class="lead">{specs.length ? fmt(specs.length) + (specs.length > 1 ? ' règles seront créées' : ' règle sera créée') + ', dans cet ordre :' : (nExisting ? 'Rien de nouveau à proposer : vos règles couvrent déjà ce que l’assistant sait repérer.' : 'Aucune règle retenue.')}</p>
       {#if specs.length}
         <ol class="recap">
           {#each specs as r, i (i)}

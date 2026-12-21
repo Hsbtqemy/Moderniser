@@ -660,6 +660,11 @@ export class Engine {
     return out;
   }
 
+  /** Mots corrigés à la main (y compris variante retenue ou forme conservée). */
+  manualWords(): number[] {
+    return [...this.manualMap.keys()];
+  }
+
   /** Mots qui portent au moins une décision ou une correction (leur forme dépend des règles retenues). */
   treatedWords(): number[] {
     const out: number[] = [];
