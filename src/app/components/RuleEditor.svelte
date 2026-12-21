@@ -99,9 +99,13 @@
     );
   };
   const dup = $derived.by(() => {
+    void a.rev;
     if (locked) return null;
-    const i = ed.saved.findIndex((x) => x.id !== ed.id && !x.off && same(x, r));
-    return i < 0 ? null : { id: ed.saved[i].id, n: i + 1, label: ed.saved[i].name || autoLabel(ed.saved[i]) };
+    const x = ed.saved.find((x) => x.id !== ed.id && !x.off && same(x, r));
+    if (!x) return null;
+    // numéro tel qu'il paraît dans la liste de gauche
+    const n = (a.engine?.ruleDefs.findIndex((y) => y.id === x.id) ?? -1) + 1;
+    return { id: x.id, n, label: x.name || autoLabel(x) };
   });
   function openDup(id: string) {
     a.closeEdit();

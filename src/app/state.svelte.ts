@@ -114,6 +114,8 @@ export class Atelier {
   leftTab = $state<LeftTab>('regles');
   side = $state<SidePanel>(null);
   tab = $state<'apercu' | 'journal'>('apercu');
+  /** Moment où l'aperçu affiché a été ouvert : une touche Entrée trop rapprochée ne l'applique pas. */
+  previewAt = 0;
   /** Assistant « Analyser le texte » ouvert. */
   analyseOpen = $state(false);
   scope = $state<ScopeSel>('all');
@@ -587,9 +589,22 @@ export class Atelier {
       excluded: keep ? keep.excluded : new Set(),
       choices: keep ? keep.choices : new Map(),
     };
+    if (!keep) this.previewAt = Date.now();
     this.tab = 'apercu';
     this.rightOpen = true;
     this.side = null;
+  }
+
+  /** L'aperçu est-il à l'écran (volet ouvert, onglet Aperçu, aucun panneau par-dessus) ? */
+  previewShown(): boolean {
+    return !!this.preview && this.rightOpen && !this.side && (this.tab === 'apercu' || !this.engine?.journal.some((o) => o.entries.length));
+  }
+
+  /** Appliquer au clavier : seulement un aperçu visible, ouvert depuis un instant (pas de touche tenue ni de double frappe). */
+  applyFromKey(repeat: boolean): boolean {
+    if (repeat || !this.previewShown() || this.edit || Date.now() - this.previewAt < 600 || !this.previewSelected()) return false;
+    this.applyPreview();
+    return true;
   }
 
   togglePreviewItem(w: number) {
@@ -745,6 +760,7 @@ export class Atelier {
     const s = this.sug;
     if (!s) return;
     this.preview = { kind: 'manual', label: '« ' + s.orig + ' » → « ' + s.text + ' » ailleurs', text: s.text, words: s.words, excluded: new Set() };
+    this.previewAt = Date.now();
     this.sug = null;
     this.sel = null;
     this.tab = 'apercu';

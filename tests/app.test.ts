@@ -92,6 +92,25 @@ describe('atelier', () => {
     expect(a.preview).toBeNull();
   });
 
+  it('Entrée : pas d’application d’un aperçu caché, tout juste ouvert, ou par touche tenue', () => {
+    const a = fresh();
+    a.openPreview('ex-s');
+    expect(a.applyFromKey(false)).toBe(false); // ouvert à l'instant
+    a.previewAt = 0;
+    expect(a.applyFromKey(true)).toBe(false); // touche tenue
+    a.side = { kind: 'export' };
+    expect(a.applyFromKey(false)).toBe(false); // caché par un panneau
+    a.side = null;
+    a.rightOpen = false;
+    expect(a.applyFromKey(false)).toBe(false); // volet replié
+    a.rightOpen = true;
+    expect(a.applyFromKey(false)).toBe(true);
+    expect(a.counts.get('ex-s')).toBe(0);
+    // l'aperçu suivant vient de s'ouvrir : une seconde frappe immédiate n'y touche pas
+    expect(a.preview).not.toBeNull();
+    expect(a.applyFromKey(false)).toBe(false);
+  });
+
   it('règle tirée d’une correction : l’écart, à sa place dans le mot', () => {
     expect(ruleFromCorrection('roy', 'roi')).toMatchObject({ kind: 'sub', from: 'y', to: 'i', pos: 'end' });
     expect(ruleFromCorrection('Roy', 'Roi')).toMatchObject({ from: 'y', to: 'i', ex: [{ a: 'Roy', b: 'Roi' }] });
@@ -105,6 +124,8 @@ describe('atelier', () => {
     expect(ruleFromCorrection('auecques', 'avec', 'auecques')).toEqual({ kind: 'list', cat: 'Graphie', list: 'auecques = avec' });
     expect(ruleFromCorrection('paris', 'Paris')?.kind).toBe('list');
     expect(ruleFromCorrection('roi', 'roi')).toBeNull();
+    // la casse change hors de l'écart : une liste, qui la garde
+    expect(ruleFromCorrection('sainct-esprit', 'Saint-Esprit')).toEqual({ kind: 'list', cat: 'Graphie', list: 'sainct-esprit = Saint-Esprit' });
     // la règle ouverte dans l'éditeur passe sa propre vérification
     const a = fresh();
     a.openEdit(null, ruleFromCorrection('mesme', 'même')!);

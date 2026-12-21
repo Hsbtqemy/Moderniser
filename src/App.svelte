@@ -32,7 +32,7 @@
     const inPreview = !!t?.closest?.('[data-preview]');
     if (k === 'Enter' && a.preview && !a.edit && (t === document.body || (inPreview && (t as HTMLInputElement).type === 'checkbox'))) {
       e.preventDefault();
-      if (a.previewSelected()) a.applyPreview();
+      a.applyFromKey(e.repeat);
       return;
     }
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) {

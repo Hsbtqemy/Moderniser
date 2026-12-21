@@ -53,7 +53,8 @@
   // Règle tirée de la correction : l'écart entre la forme donnée par les règles et la forme voulue
   function makeRule() {
     const target = draft.trim() || pc.cur;
-    const spec = ruleFromCorrection(a.engine!.ruleForm(w), target, pc.orig);
+    // forme conservée : pas d'écart à tirer (ce serait la règle inverse), une liste suffit
+    const spec = pc.manual?.kind === 'kept' && target === pc.cur ? null : ruleFromCorrection(a.engine!.ruleForm(w), target, pc.orig);
     a.openEdit(null, spec ?? { kind: 'list', list: pc.orig + ' = ' + target, cat: 'Graphie' });
   }
 

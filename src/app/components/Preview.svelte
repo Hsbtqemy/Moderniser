@@ -68,6 +68,12 @@
     el.focus({ preventScroll: true });
   };
 
+  // au clavier (Entrée sur le bouton), pas de double frappe juste après l'ouverture de l'aperçu
+  function apply(e: MouseEvent) {
+    if (e.detail === 0) a.applyFromKey(false);
+    else a.applyPreview();
+  }
+
   const chosen = (w: number) => (pv?.kind === 'rule' ? pv.choices.get(w) : undefined);
 </script>
 
@@ -129,11 +135,11 @@
       {/if}
     </div>
     <div class="act">
-      <button type="button" class="btn-primary" disabled={!nSel} onclick={() => a.applyPreview()} {@attach focusOn(focusKey)}>Appliquer {nSel.toLocaleString('fr-FR')} changement(s)</button>
+      <button type="button" class="btn-primary" disabled={!nSel} onclick={apply} onkeydown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()} {@attach focusOn(focusKey)}>Appliquer {nSel.toLocaleString('fr-FR')} changement(s)</button>
       {#if pv.kind === 'rule' && next}<button type="button" class="btn" onclick={() => a.skipPreview()} title={'Passer à « ' + next + ' » sans rien appliquer'}>Passer</button>{/if}
       <button type="button" class="btn" onclick={() => a.discardPreview()}>Abandonner</button>
     </div>
-    <p class="note">Entrée : appliquer, puis passer à la règle suivante.</p>
+    {#if pv.kind === 'rule'}<p class="note">Entrée : appliquer, puis passer à la règle suivante.</p>{/if}
   {/if}
 </div>
 
