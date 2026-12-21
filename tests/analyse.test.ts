@@ -97,6 +97,21 @@ describe('analyse du texte', () => {
     expect(rulesFor(an2, s)).toEqual([]);
   });
 
+  it('un mot moderne à ses accents près, rendu méconnaissable, compte comme abîmé', () => {
+    const lex = new Lexicon(['prédictions', 'bénédiction', 'fruits', 'lit', 'faites']);
+    const an = analyse(doc('fruicts lict faictes predictions benediction'), lex, [], none());
+    const e = ev(an, 'ict');
+    expect(e.gains.map((x) => x.to).sort()).toEqual(['faites', 'fruits', 'lit']);
+    expect(e.losses.map((x) => x.from).sort()).toEqual(['benediction', 'predictions']);
+    expect(e.others).toBe(0);
+    // proposées en exceptions, la règle créée n'y touche pas
+    const s = none();
+    s.chosen.set('ict', 0);
+    s.exc.set('ict', new Set(['predictions', 'benediction']));
+    const r = rulesFor(analyse(doc('fruicts lict faictes predictions benediction'), lex, [], s), s).find((x) => x.from === 'ict')!;
+    expect(r.exc?.sort()).toEqual(['benediction', 'predictions']);
+  });
+
   it('mémoire : un changement en fin de liste ne recalcule pas le début', () => {
     const cache = newCache();
     const s = none();

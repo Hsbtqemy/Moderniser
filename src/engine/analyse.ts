@@ -25,10 +25,10 @@ import type { Lexicon } from './lexicon';
 export type Step = 'car' | 'ramistes' | 'graphie' | 'accents';
 
 export const STEPS: Array<{ id: Step; title: string; intro: string }> = [
-  { id: 'car', title: 'Caractères', intro: 'Caractères anciens trouvés dans le texte, et ce que l’on peut en faire.' },
-  { id: 'ramistes', title: 'Lettres u/v et i/j', intro: 'Avant la distinction moderne, u et v, i et j s’employaient l’un pour l’autre selon la place dans le mot.' },
-  { id: 'graphie', title: 'Graphies', intro: 'Graphies anciennes fréquentes. Chacune est mesurée : ce qu’elle rend reconnaissable, ce qu’elle abîmerait.' },
-  { id: 'accents', title: 'Accents', intro: 'En dernier, les accents modernes d’après le lexique.' },
+  { id: 'car', title: 'Caractères', intro: 'Caractères anciens trouvés dans le texte.' },
+  { id: 'ramistes', title: 'Lettres u/v et i/j', intro: 'Avant la distinction moderne, u et v, i et j s’employaient l’un pour l’autre.' },
+  { id: 'graphie', title: 'Graphies', intro: 'Graphies anciennes fréquentes.' },
+  { id: 'accents', title: 'Accents', intro: 'En dernier, les accents d’après le lexique.' },
 ];
 
 type Spec = Omit<RuleDef, 'id' | 'prof'>;
@@ -311,8 +311,9 @@ export function analyse(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], se
           e.touched++;
           e.touchedN += count[f];
           const x = { orig: doc.forms[f], from: s, to: out, n: count[f], w: firstW[f] };
-          // une perte : un mot déjà moderne, tel quel, que la règle changerait (« esté », à moderniser, n'en est pas une)
-          if (entry.step !== 'accents' && exact(s)) {
+          // une perte : un mot déjà moderne, tel quel, que la règle changerait (« esté », à moderniser, n'en est pas une),
+          // ou un mot moderne à ses accents près que la règle rendrait méconnaissable (predictions → preditions)
+          if (entry.step !== 'accents' && (exact(s) || (known(s) && !known(out)))) {
             e.losses.push(x);
             e.lossN += count[f];
           } else if (known(out)) {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { atelier as a } from '../state.svelte';
-  import { analyse, bestVersion, CATALOG, newCache, rulesFor, STEPS, worthIt, autoLabel, type Analysis, type CatalogEntry, type Eval, type Selection, type Step } from '../../engine';
+  import { analyse, bestVersion, CATALOG, newCache, rulesFor, STEPS, worthIt, autoLabel, type Analysis, type CatalogEntry, type Selection, type Step } from '../../engine';
   import { contextOf } from '../../io';
   import Icon from './Icon.svelte';
 
@@ -95,7 +95,23 @@
   };
   const chip = (x: { from: string; to: string; n: number }) => x.from + ' → ' + x.to;
   const charName = (c: string) => (/\p{M}/u.test(c) ? '◌' + c : c);
-  const summary = (ev: Eval) => (ev.gainN ? fmt(ev.gainN) + ' occurrences reconnues' : 'aucune forme reconnue') + (ev.lossN ? ' · ' + fmt(ev.losses.length) + ' forme(s) déjà correcte(s) touchée(s)' : '');
+  const ctxText = (w: number) => {
+    const c = ctx(w);
+    return '… ' + c.left + c.word + c.right + ' …';
+  };
+  const NUMS = '+ : occurrences qui deviennent des mots du lexique moderne · − : occurrences de mots modernes que la règle abîmerait';
+  const list = (xs: Array<{ from: string; n: number }>, max: number) => xs.slice(0, max).map((x) => x.from + (x.n > 1 ? ' ×' + x.n : '')).join(', ');
+  const tip = (entry: CatalogEntry) => [entry.versions.length === 1 ? entry.versions[0].label : '', entry.note ?? ''].filter(Boolean).join('. ');
+
+  // listes dépliées (formes abîmées, formes non reconnues), par entrée
+  let open = $state.raw(new Set<string>());
+  const toggle = (k: string) => {
+    const s = new Set(open);
+    if (s.has(k)) s.delete(k);
+    else s.add(k);
+    open = s;
+  };
+  const presentHere = $derived(entries.filter((e) => an?.present.has(e.id)));
 
   // ------------------------------------------------------------ fenêtre modale
   const modal = (node: HTMLDialogElement) => {
@@ -116,7 +132,7 @@
   <header class="head">
     <div>
       <h2 id="analyse-titre" class="title">Analyser le texte</h2>
-      <p class="note">L'atelier confronte les formes du texte au lexique moderne et propose des règles, chiffres à l'appui. Vous choisissez ; rien n'est appliqué au texte.</p>
+      <p class="note">Des règles proposées d'après le lexique moderne. Rien n'est appliqué au texte.</p>
     </div>
     <button type="button" class="btn-ghost icon-btn" aria-label="Fermer sans créer de règle" onclick={() => (a.analyseOpen = false)}><Icon name="close" /></button>
   </header>
@@ -142,10 +158,10 @@
             <li><span class="serif">{autoLabel({ ...r, id: '' })}</span>{#if r.exc?.length}<span class="note">{' · ' + r.exc.length + ' exception(s)'}</span>{/if}{#if r.choice === 'each'}<span class="note">{' · au cas par cas'}</span>{/if}</li>
           {/each}
         </ol>
-        <p class="note">Elles s'ajoutent aux règles de ce texte, avant la règle d'accents. Chacune garde ses exemples tirés du texte, vérifiés à chaque modification. Ensuite, un clic sur une règle ouvre son aperçu : c'est là que vous validez, mot par mot si besoin.</p>
+        <p class="note">Placées avant la règle d'accents. Chacune se vérifie ensuite dans son aperçu.</p>
       {/if}
-      <h3 class="kicker">Ce qui restera à traiter à la main</h3>
-      <p class="note">{fmt(an.remaining.length)} forme(s) toujours inconnues du lexique après ces règles{nCapital ? ', dont ' + fmt(nCapital) + ' avec une majuscule (sans doute des noms propres)' : ''} : mots disparus, latin, graphies rares. Les plus fréquentes, telles que les règles les laisseront :</p>
+      <h3 class="kicker">Restera à traiter à la main</h3>
+      <p class="note">{fmt(an.remaining.length)} forme(s) inconnues du lexique{nCapital ? ', dont ' + fmt(nCapital) + ' avec majuscule (noms propres ?)' : ''}. Les plus fréquentes :</p>
       <p class="forms serif">{an.remaining.filter((x) => !/^\p{Lu}/u.test(x.orig)).slice(0, 40).map((x) => x.from + (x.n > 1 ? ' ×' + x.n : '')).join(' · ')}</p>
     {:else}
       <p class="lead">{STEPS.find((s) => s.id === view)?.intro}</p>
@@ -153,59 +169,56 @@
         {const odd = $derived(an.chars.filter((c) => !c.handled))}
         {#if odd.length}
           <div class="odd">
-            <span class="kicker">Autres caractères, sans proposition</span>
-            <p class="note">À traiter par une règle écrite vous-même (bouton Nouvelle règle), si besoin.</p>
+            <span class="kicker">Autres caractères, à traiter par vos propres règles</span>
             <p class="forms">{#each odd.slice(0, 16) as c (c.c)}{const cx = $derived(ctx(c.w))}<span class="oc"><strong class="serif">{charName(c.c)}</strong> ×{fmt(c.n)} <span class="serif muted">dans « {cx.word} »</span></span>{/each}</p>
           </div>
         {/if}
       {/if}
-      {#if !entries.length}
-        <p class="note">Rien à proposer à cette étape pour ce texte.</p>
+      {#if entries.length === presentHere.length}
+        <p class="note">Rien de nouveau à proposer à cette étape pour ce texte.</p>
       {/if}
-      {#each entries as entry (entry.id)}
+      {#each entries.filter((e) => !an.present.has(e.id)) as entry (entry.id)}
         {const evs = $derived(an.evals.get(entry.id)!)}
         {const vi = $derived(sel.chosen.get(entry.id))}
         {const shown = $derived(evs[vi ?? bestVersion(evs)])}
         <section class="entry">
-          {#if an.present.has(entry.id)}
-            <div class="row"><span class="name">{entry.title}</span><span class="note">déjà dans vos règles</span></div>
-          {:else}
-            <div class="row">
-              <label class="chk"><input type="checkbox" checked={vi !== undefined} onchange={(e) => setChosen(entry.id, (e.target as HTMLInputElement).checked ? bestVersion(evs) : undefined)} /><span class="name">{entry.title}</span></label>
-              <span class={['note', { good: worthIt(shown) }]}>{summary(shown)}</span>
+          <div class="erow">
+            <label class="chk" title={tip(entry) || undefined}><input type="checkbox" checked={vi !== undefined} onchange={(e) => setChosen(entry.id, (e.target as HTMLInputElement).checked ? bestVersion(evs) : undefined)} /><span class="name">{entry.title}</span>{#if entry.versions.length === 1}<span class="rule">{entry.versions[0].label}</span>{/if}</label>
+            {#if entry.versions.length === 1}<span class="nums" title={NUMS}><span class={{ gain: worthIt(shown) }}>+{fmt(shown.gainN)}</span>{#if shown.lossN}<span class="lossn">−{fmt(shown.lossN)}</span>{/if}</span>{/if}
+          </div>
+          {#if entry.versions.length > 1}
+            <div class="versions" role="radiogroup" aria-label={'Version : ' + entry.title}>
+              {#each entry.versions as v, k (k)}
+                <label class="ver"><input type="radio" name={'v-' + entry.id} checked={(vi ?? bestVersion(evs)) === k} onchange={() => setChosen(entry.id, k)} /><span>{v.label}</span><span class="nums" title={NUMS}><span class={{ gain: worthIt(evs[k]) }}>+{fmt(evs[k].gainN)}</span>{#if evs[k].lossN}<span class="lossn">−{fmt(evs[k].lossN)}</span>{/if}</span></label>
+              {/each}
             </div>
-            {#if entry.versions.length > 1}
-              <div class="versions" role="radiogroup" aria-label={'Version : ' + entry.title}>
-                {#each entry.versions as v, k (k)}
-                  <label class="ver"><input type="radio" name={'v-' + entry.id} checked={(vi ?? bestVersion(evs)) === k} onchange={() => setChosen(entry.id, k)} /><span>{v.label}</span><span class="note">+{fmt(evs[k].gainN)} / −{fmt(evs[k].lossN)}</span></label>
-                {/each}
-              </div>
-            {:else}
-              <div class="note">{entry.versions[0].label}</div>
-            {/if}
-            {#if entry.note}<p class="note">{entry.note}</p>{/if}
-            {#if shown.gains.length}
-              <p class="forms serif">{shown.gains.slice(0, 6).map((x) => chip(x) + (x.n > 1 ? ' ×' + x.n : '')).join(' · ')}{shown.gains.length > 6 ? ' · …' : ''}</p>
-              {const cx = $derived(ctx(shown.gains[0].w))}
-              <p class="ctx serif">… {cx.left}<mark>{cx.word}</mark>{cx.right} …</p>
-            {/if}
-            {#if shown.others}<p class="note">{fmt(shown.others)} autre(s) forme(s) changent sans devenir reconnues — parfois rattrapées par une règle suivante, parfois abîmées : <span class="serif">{shown.othersEx.slice(0, 6).map((x) => chip(x) + (x.n > 1 ? ' ×' + x.n : '')).join(' · ')}{shown.others > 6 ? ' · …' : ''}</span></p>{/if}
-            {#if shown.losses.length}
-              <div class="loss">
-                <p class="note warn">Toucherait {fmt(shown.losses.length)} forme(s) déjà correcte(s) ({fmt(shown.lossN)} occurrences) : <span class="serif">{shown.losses.slice(0, 10).map((x) => x.from + (x.n > 1 ? ' ×' + x.n : '')).join(' · ')}{shown.losses.length > 10 ? ' · …' : ''}</span></p>
+          {/if}
+          {#if shown.gains.length}
+            <p class="forms serif">{#each shown.gains.slice(0, 4) as x, k (k)}{#if k}{' · '}{/if}<span title={ctxText(x.w)}>{chip(x)}{x.n > 1 ? ' ×' + x.n : ''}</span>{/each}{shown.gains.length > 4 ? ' · …' : ''}</p>
+          {/if}
+          {#if shown.losses.length || shown.others}
+            <div class="meta">
+              {#if shown.losses.length}
+                {const more = $derived(shown.losses.length > 4)}
                 {#if vi !== undefined}
-                  <label class="chk small"><input type="checkbox" checked={sel.exc.has(entry.id)} onchange={(e) => setExc(entry.id, (e.target as HTMLInputElement).checked)} /><span>Les mettre en exceptions : la règle n'y touchera pas</span></label>
+                  <label class="chk small"><input type="checkbox" checked={sel.exc.has(entry.id)} onchange={(e) => setExc(entry.id, (e.target as HTMLInputElement).checked)} /><span>Ne pas toucher : <span class="serif">{list(shown.losses, open.has('l' + entry.id) ? 999 : 4)}</span></span></label>
+                {:else}
+                  <span class="small warn">Abîmerait : <span class="serif">{list(shown.losses, open.has('l' + entry.id) ? 999 : 4)}</span></span>
                 {/if}
-              </div>
-            {/if}
+                {#if more}<button type="button" class="btn-link small" aria-expanded={open.has('l' + entry.id)} onclick={() => toggle('l' + entry.id)}>{open.has('l' + entry.id) ? 'moins' : '… (' + fmt(shown.losses.length) + ')'}</button>{/if}
+              {/if}
+              {#if shown.others}<button type="button" class="btn-link small muted" aria-expanded={open.has('o' + entry.id)} onclick={() => toggle('o' + entry.id)} title="Formes changées sans devenir des mots du lexique : souvent rattrapées par une règle suivante">{fmt(shown.others)} non reconnue{shown.others > 1 ? 's' : ''}</button>{/if}
+            </div>
+            {#if open.has('o' + entry.id)}<p class="forms small-forms serif">{shown.othersEx.map((x) => chip(x) + (x.n > 1 ? ' ×' + x.n : '')).join(' · ')}{shown.others > shown.othersEx.length ? ' · …' : ''}</p>{/if}
           {/if}
         </section>
       {/each}
+      {#if presentHere.length}<p class="note present">Déjà dans vos règles : {presentHere.map((e) => e.title).join(', ')}.</p>{/if}
     {/if}
   </div>
 
   <footer class="foot">
-    <span class="note">{an ? fmt(an.words) + ' mots · ' + fmt(an.forms) + ' formes · ' + fmt(an.unknown) + ' inconnues du lexique au départ' : ''}</span>
+    <span class="note" title={NUMS}>{an ? '+ devenues reconnues · − abîmées · ' + fmt(an.words) + ' mots, ' + fmt(an.unknown) + ' formes inconnues' : ''}</span>
     <div class="btns">
       <button type="button" class="btn" disabled={vIndex <= 0} onclick={() => (view = VIEWS[vIndex - 1].id)}>Précédent</button>
       {#if view !== 'fin'}
@@ -231,23 +244,30 @@
   .stp[aria-current='step'] .k { background: var(--blue); color: #fff; }
   .body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 24px; }
   .lead { margin: 0 0 12px; color: var(--ink-2); line-height: 1.5; }
-  .entry { padding: 12px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 4px; }
-  .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
+  .entry { padding: 10px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 3px; }
+  .erow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
   .name { font-weight: 600; }
   .chk { display: flex; align-items: center; gap: 8px; cursor: pointer; }
   .chk input, .ver input { width: 16px; height: 16px; margin: 0; accent-color: var(--blue); }
   .chk.small { font-size: 13px; color: var(--ink-2); }
-  .good { color: var(--green); }
+  .meta .chk { align-items: flex-start; }
+  .meta .chk input { margin-top: 2px; flex: none; }
+  .rule { font-size: 13px; color: var(--muted); }
+  .nums { display: inline-flex; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+  .gain { color: var(--green); }
+  .lossn { color: var(--again); }
+  .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding-left: 24px; font-size: 13px; }
+  .meta .serif { font-size: 15px; }
+  .small { font-size: 13px; }
+  .present { margin-top: 12px; }
   .versions { display: flex; flex-direction: column; gap: 2px; padding-left: 24px; }
   .ver { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
-  .entry > .note, .entry > .forms, .entry > .ctx, .loss { padding-left: 24px; margin: 0; }
+  .ver .nums { margin-left: auto; }
+  .entry > .forms { padding-left: 24px; margin: 0; }
   .forms { font-size: 16px; line-height: 1.5; margin: 2px 0; overflow-wrap: anywhere; }
-  .ctx { font-size: 15px; color: var(--ink-2); }
-  .ctx mark { background: var(--pend-bg); border-bottom: 2px dashed var(--pend); color: inherit; }
-  .loss { display: flex; flex-direction: column; gap: 4px; }
-  .loss .note { margin: 0; }
+  .entry > .forms:not(.small-forms) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .small-forms { font-size: 14px; color: var(--ink-2); }
   .odd { padding-bottom: 12px; }
-  .odd .note { margin: 2px 0; }
   .oc { display: inline-block; margin-right: 16px; font-size: 13px; }
   .oc strong { font-size: 18px; }
   .muted { color: var(--muted); }
