@@ -935,6 +935,8 @@ export class Engine {
       const f = this.compute(this.doc.wordForm[w0], this.dec[w0], this.sig[w0]).w;
       if (f !== this.doc.forms[this.doc.wordForm[w0]]) modified += words.filter((w) => !this.manualMap.has(w)).length;
     }
+    // mots joints sans autre changement
+    for (const j of this.junctions().left.values()) for (const w of [j.left, j.right]) if (!this.manualMap.has(w) && this.ruleForm(w) === this.orig(w)) modified++;
     return { words: this.wordCount, modified, manual: this.manualMap.size, groups: this.groups().size };
   }
 

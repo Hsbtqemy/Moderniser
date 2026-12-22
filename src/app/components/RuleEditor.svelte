@@ -171,14 +171,14 @@
   </div>
 
   {#if locked}
-    <p class="note">Cette règle appartient au profil « {a.profileName(r.prof)} ». Elle est verrouillée pour que le profil reste le même d'un texte à l'autre.</p>
+    <p class="note">Règle du profil « {a.profileName(r.prof)} », verrouillée pour rester la même d'un texte à l'autre.</p>
     <p class="serif big">{r.name || autoLabel(r)}</p>
     <p class="note">{a.profileName(r.prof)}{r.cat ? ' · ' + r.cat : ''}</p>
     <div class="btns">
       <button type="button" class="btn" onclick={() => a.copyToText()}>Copier dans ce texte pour la modifier</button>
       <button type="button" class="btn-ghost" onclick={() => a.toggleOff()}>{r.off ? 'Réactiver dans ce texte' : 'Désactiver dans ce texte'}</button>
     </div>
-    {#if r.off}<p class="note">Désactivée dans ce texte : elle ne propose plus rien. Les mots déjà traités gardent leur forme.</p>{/if}
+    {#if r.off}<p class="note">Désactivée : elle ne propose plus rien ; les mots traités gardent leur forme.</p>{/if}
   {:else}
     <div role="group" aria-label="Type de règle" class="segs">
       <button type="button" class="seg" aria-pressed={r.kind === 'sub'} onclick={() => set({ kind: 'sub' })}>Remplacement</button>
@@ -192,7 +192,7 @@
         <label class="lab">Remplacer<input class="field field-serif" type="text" value={r.from ?? ''} oninput={(e) => typing({ from: val(e) })} onchange={flush} placeholder="ſ" /></label>
         <label class="lab">par<input class="field field-serif" type="text" value={r.to ?? ''} oninput={(e) => typing({ to: val(e) })} onchange={flush} placeholder="s" /></label>
       </div>
-      <p class="note">Plusieurs formes possibles : séparez-les par « / » (à / a).</p>
+      <p class="note">Variantes séparées par « / » : à / a.</p>
       {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
     {:else if r.kind === 'list'}
       <label class="lab">Une forme par ligne : ancienne = moderne. Variantes séparées par « / ».
@@ -210,13 +210,13 @@
           <button type="button" class="seg" aria-pressed={(r.link ?? 'hyphen') === o.v} onclick={() => set({ link: o.v === 'hyphen' ? undefined : o.v })}>{o.label}</button>
         {/each}
       </div>
-      <p class="note">Deux mots voisins, l'un pris dans chaque liste, sont joints : celle ci, celle-cy une fois modernisé, donnent celle-ci. Les accents ne comptent pas pour reconnaître un mot ; c'est la graphie écrite ici qui est retenue (la → là).</p>
-      <label class="lab">Paires particulières (facultatif) : deux mots = forme jointe. Variantes séparées par « / ».
-        <textarea class="field field-serif" rows="3" value={r.list ?? ''} oninput={(e) => typing({ list: val(e) })} onchange={flush} placeholder="long temps = longtemps"></textarea>
+      <p class="note">Accents ignorés pour reconnaître les mots ; la graphie écrite ici est retenue (la → là).</p>
+      <label class="lab">Autres paires (facultatif)
+        <textarea class="field field-serif" rows="3" value={r.list ?? ''} oninput={(e) => typing({ list: val(e) })} onchange={flush} placeholder={'long temps = longtemps\nquoy que = quoique / quoi que'}></textarea>
       </label>
       {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
     {:else}
-      <p class="note">Un mot qui ne diffère d'une forme moderne que par ses accents reçoit cette forme (« premiere » → « première »). Un mot qui existe tel quel n'est jamais modifié.</p>
+      <p class="note">Accents d'après le lexique (premiere → première). Un mot qui existe n'est jamais touché.</p>
       {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
       <p class="note">{a.lexiconName ? 'Lexique : ' + a.lexiconName + ' (' + a.lexicon.size.toLocaleString('fr-FR') + ' formes).' : 'Aucun lexique chargé : voir l’onglet Profils, à gauche.'}</p>
     {/if}
@@ -227,7 +227,6 @@
         <button type="button" class="seg" aria-pressed={r.choice !== 'each'} onclick={() => set({ choice: undefined })}>Première par défaut</button>
         <button type="button" class="seg" aria-pressed={r.choice === 'each'} onclick={() => set({ choice: 'each' })}>Choisir à chaque fois</button>
       </div>
-      <p class="note">{r.choice === 'each' ? 'Chaque mot attend votre choix avant d’être appliqué.' : 'La première forme est proposée ; vous pouvez en choisir une autre mot par mot.'}</p>
     {/if}
 
   {/if}
@@ -236,7 +235,7 @@
   {#if !live || !live.items.length}
     <p class="note">Aucun mot touché pour l'instant.</p>
   {:else}
-    <p class="note"><strong>{live.items.length.toLocaleString('fr-FR')}</strong> changement(s) sur <strong>{groups.length.toLocaleString('fr-FR')}</strong> forme(s), surlignés dans le texte. Excluez les formes à ne pas toucher.</p>
+    <p class="note"><strong>{live.items.length.toLocaleString('fr-FR')}</strong> changement(s), <strong>{groups.length.toLocaleString('fr-FR')}</strong> forme(s), surlignés dans le texte.</p>
     <div class="groups">
       {#each groups.slice(0, groupsShown) as g (g.orig + g.after)}
         <div class="grp">
@@ -247,12 +246,12 @@
       {#if groups.length > groupsShown}<button type="button" class="btn-link" onclick={() => (groupsShown += 30)}>Voir plus de formes ({groups.length - groupsShown})</button>{/if}
     </div>
   {/if}
-  {#if live?.waiting}<p class="note">{live.waiting} mot(s) concerné(s) une fois appliquées les règles placées plus haut.</p>{/if}
-  {#if live?.fixed}<p class="note">{live.fixed} mot(s) fixé(s) par une liste de formes définitives placée plus haut.</p>{/if}
+  {#if live?.waiting}<p class="note">+ {live.waiting} mot(s) après les règles du dessus.</p>{/if}
+  {#if live?.fixed}<p class="note">{live.fixed} mot(s) fixé(s) par une liste plus haut.</p>{/if}
   {#if live?.skipped}<p class="note">{live.skipped} mot(s) corrigé(s) à la main : non touchés.</p>{/if}
 
   {#if a.editImpact.length}
-    <p class="note warn">Mots déjà traités dont la forme change avec cette version de la règle (ou ce déplacement) : enregistrer valide ces changements.</p>
+    <p class="note warn">Mots déjà traités qui changeraient (enregistrer valide) :</p>
     {#each a.editImpact.slice(0, 8) as o (o.orig + o.was + o.now)}
       <div class="grp serif">{o.orig} : <span class="muted">{o.was}</span> → <strong>{o.now}</strong> <span class="n">×{o.n}</span></div>
     {/each}
@@ -311,7 +310,7 @@
     <button type="button" class="btn" disabled={idx <= 0} onclick={() => a.moveEdit(-1)}><Icon name="up" size={14} />Plus tôt</button>
     <button type="button" class="btn" disabled={idx < 0 || idx >= nRules - 1} onclick={() => a.moveEdit(1)}><Icon name="down" size={14} />Plus tard</button>
   </div>
-  <p class="note">Position {idx + 1} sur {nRules}. Les règles s'appliquent dans l'ordre de la liste.</p>
+  <p class="note">Position {idx + 1} sur {nRules}.</p>
   <div class="kicker">Exceptions</div>
   {#if !(r.exc ?? []).length}
     <p class="note">Aucune exception.</p>
@@ -330,7 +329,6 @@
   {/if}
 
   <div class="kicker">Vérifications</div>
-  <p class="note">Contrôlées à chaque modification de la règle.</p>
   {#each check.ex as x, i (i)}
     <div class="grp">
       <span><span class="serif">{x.a} → {x.b}</span> <span class={x.ok ? 'ok' : 'bad'}>{x.ok ? '✓' : '✗ donne ' + x.got}</span></span>
@@ -366,7 +364,7 @@
     <button type="button" class="btn" onclick={() => a.closeEdit()}>{locked ? 'Fermer' : 'Annuler'}</button>
     {#if !locked && (ed.isNew || !applied)}<button type="button" class="btn-ghost btn-danger" onclick={() => a.deleteEdit()}>Supprimer</button>{/if}
   </div>
-  {#if !locked}<p class="note">Enregistrer (ou Entrée) ne modifie pas le texte : l'aperçu s'ouvre ensuite pour vérifier les changements avant de les appliquer.</p>{/if}
+  {#if !locked}<p class="note">Entrée enregistre. Rien ne s'applique avant l'aperçu.</p>{/if}
 </section>
 
 <style>

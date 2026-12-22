@@ -111,16 +111,16 @@
     <p class="note">Un mot se corrige aussi à la main : cliquez dessus dans la colonne de droite du texte.</p>
     {#if err}<p class="note bad">{err}</p>{/if}
   {:else if !pv}
-    <p class="note">Cliquez sur une règle à gauche : ses changements s'affichent ici, à cocher avant d'être appliqués. Cliquez sur un mot du texte modernisé pour le corriger à la main.</p>
-    <p class="note">Pour chercher ce qui reste à moderniser : <button type="button" class="btn-link" onclick={() => a.openAnalyse()}>analyser le texte</button>, tel que vos règles le laissent.</p>
+    <p class="note">Cliquez sur une règle pour voir ses changements, ou sur un mot pour le corriger.</p>
+    <p class="note">Ce qui reste à moderniser : <button type="button" class="btn-link" onclick={() => a.openAnalyse()}>analyser le texte</button>.</p>
   {:else}
     <div class="label serif">{pv.label}</div>
-    <div class="note">{pv.kind === 'rule' ? a.scopeName(pv.scope) : 'Autres occurrences'} · {nSel.toLocaleString('fr-FR')} changement(s) retenu(s) sur {rows.length.toLocaleString('fr-FR')}</div>
-    {#if depsAll.length}<div class="note warn">Des règles placées plus haut, pas encore appliquées ici, changeraient le résultat : {depsAll.join(', ')}. Mieux vaut les appliquer d'abord.</div>{/if}
-    {#if res?.waiting}<div class="note">{res.waiting.toLocaleString('fr-FR')} autre(s) mot(s) seront concernés une fois appliquées les règles placées plus haut.</div>{/if}
-    {#if res?.fixed}<div class="note">{res.fixed.toLocaleString('fr-FR')} mot(s) fixé(s) par une liste de formes définitives placée plus haut : non touchés.</div>{/if}
-    {#if nTodo}<div class="note warn">{nTodo.toLocaleString('fr-FR')} mot(s) attendent le choix d'une variante : ils ne seront appliqués qu'une fois choisie.</div>{/if}
-    {#if res?.skipped}<div class="note">{res.skipped} passage(s) corrigé(s) à la main : ignoré(s), la main l'emporte.</div>{/if}
+    <div class="note">{pv.kind === 'rule' ? a.scopeName(pv.scope) : 'Autres occurrences'} · {nSel.toLocaleString('fr-FR')} retenu{nSel > 1 ? 's' : ''} sur {rows.length.toLocaleString('fr-FR')}</div>
+    {#if depsAll.length}<div class="note warn">À appliquer d'abord, le résultat en dépend : {depsAll.join(', ')}.</div>{/if}
+    {#if res?.waiting}<div class="note">+ {res.waiting.toLocaleString('fr-FR')} mot(s) après les règles du dessus.</div>{/if}
+    {#if res?.fixed}<div class="note">{res.fixed.toLocaleString('fr-FR')} mot(s) fixé(s) par une liste plus haut : non touchés.</div>{/if}
+    {#if nTodo}<div class="note warn">{nTodo.toLocaleString('fr-FR')} mot(s) attendent le choix d'une variante.</div>{/if}
+    {#if res?.skipped}<div class="note">{res.skipped} mot(s) corrigé(s) à la main : non touchés.</div>{/if}
 
     <div class="tools">
       <button type="button" class="btn-link" onclick={() => a.setAllPreview(true)}>Tout cocher</button>
@@ -163,7 +163,7 @@
       {/if}
     </div>
     <div class="act">
-      <button type="button" class="btn-primary" disabled={!nSel} onclick={apply} onkeydown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()} {@attach focusOn(focusKey)}>Appliquer {nSel.toLocaleString('fr-FR')} changement(s)</button>
+      <button type="button" class="btn-primary" disabled={!nSel} onclick={apply} onkeydown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()} {@attach focusOn(focusKey)}>Appliquer ({nSel.toLocaleString('fr-FR')})</button>
       {#if pv.kind === 'rule' && next}<button type="button" class="btn" onclick={() => a.skipPreview()} title={'Passer à « ' + next + ' » sans rien appliquer'}>Passer</button>{/if}
       <button type="button" class="btn" onclick={() => a.discardPreview()}>Abandonner</button>
     </div>

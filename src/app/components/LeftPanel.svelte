@@ -112,7 +112,7 @@
               </div>
             {/each}
           </div>
-          <p class="note">Les règles s'appliquent dans l'ordre de la liste. Un clic ouvre l'aperçu de leurs changements : rien n'est appliqué sans confirmation.</p>
+          <p class="note">Appliquées dans l'ordre de la liste, après aperçu.</p>
         {:else}
           <p class="note">Aucune règle pour l'instant.</p>
           {#if !exampleLoaded}<button type="button" class="btn-link" onclick={loadExample}>Charger les règles d'exemple</button>{/if}
@@ -133,7 +133,7 @@
           </div>
         </nav>
       {:else}
-        <p class="note">Ce texte n'a pas de titres. Le plan se construit à partir des blocs reconnus comme titres à l'import (styles Titre 1, 2, 3).</p>
+        <p class="note">Pas de titres : le plan suit les styles Titre 1, 2, 3 du document importé.</p>
       {/if}
     {:else}
       <section>
@@ -144,7 +144,7 @@
             <span class="note">{profRules(p.id)} règle(s)</span>
           </div>
         {/each}
-        <p class="note">Les règles d'un profil partagé sont verrouillées : pour en changer une, copiez-la dans ce texte. Un profil se charge ou se met à jour depuis <button type="button" class="btn-link" onclick={() => { a.side = { kind: 'open', tab: 'profil' }; a.rightOpen = true; }}>Ouvrir un profil</button>, et s'exporte depuis Exporter….</p>
+        <p class="note">Règles verrouillées : copiez-en une dans ce texte pour la changer. Un profil se charge ou se met à jour depuis <button type="button" class="btn-link" onclick={() => { a.side = { kind: 'open', tab: 'profil' }; a.rightOpen = true; }}>Ouvrir un profil</button>, et s'exporte depuis Exporter….</p>
         {#if !exampleLoaded}
           <div class="kicker">Profil d'exemple</div>
           <p class="note">{EXAMPLE_PROFILE.profil.nom} : {EXAMPLE_PROFILE.regles.length} règles pour essayer l'atelier.</p>
@@ -161,7 +161,7 @@
         {:else}
           <p class="note">Aucun lexique : la règle d'accents ne propose rien.</p>
         {/if}
-        <p class="note">Il sert à la règle d'accents : un mot qui existe tel quel n'est pas touché ; un mot qui ne diffère d'une forme moderne que par ses accents la reçoit en proposition, la plus fréquente d'abord. Un autre lexique (une forme par ligne) peut <button type="button" class="btn-link" onclick={() => { a.side = { kind: 'open', tab: 'lexique' }; a.rightOpen = true; }}>le remplacer</button>.</p>
+        <p class="note">Sert aux accents, à l'assistant et au repérage dans l'aperçu. Un autre lexique (une forme par ligne) peut <button type="button" class="btn-link" onclick={() => { a.side = { kind: 'open', tab: 'lexique' }; a.rightOpen = true; }}>le remplacer</button>.</p>
         {#if !a.lexiconBundled && a.lexiconStatus !== 'chargement'}
           <button type="button" class="btn" onclick={() => a.useBundledLexicon()}>Revenir au lexique fourni</button>
         {/if}

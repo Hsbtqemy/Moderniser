@@ -86,3 +86,10 @@ describe('jonctions', () => {
     expect(formsOf(c, 'tres grand', 'tres grand')).toEqual(['tres grand']);
   });
 });
+
+describe('jonctions : formes de la règle', () => {
+  it('« la là » dans la même liste : la forme accentuée est retenue', () => {
+    const e = engine('celle la', [{ id: 'd', kind: 'join', left: 'celle', right: 'ci là la' }]);
+    expect(e.candidates('d').items[0].after).toBe('celle-là');
+  });
+});

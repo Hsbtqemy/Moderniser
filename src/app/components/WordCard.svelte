@@ -124,7 +124,7 @@
   {/if}
 
   {#if pc.join}
-  <p class="muted small note">Deux mots joints. Pour corriger l'un d'eux à la main, défaites d'abord la jonction.</p>
+  <p class="muted small note">Pour corriger à la main, défaites d'abord la jonction.</p>
   <div class="btns more">
     <button type="button" class="btn-ghost" onclick={() => a.unjoin(w)}>Défaire la jonction</button>
   </div>

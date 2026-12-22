@@ -29,10 +29,10 @@
   let lex = $state.raw<{ name: string; words: string[] } | null>(null);
 
   const texts: Record<Tab, string> = {
-    texte: 'Word (.docx), OpenDocument (.odt), TEI (.xml) ou texte brut (.txt). La structure est reprise : titres, paragraphes, citations, vers, notes ; l’italique, le gras et les exposants sont gardés.',
+    texte: 'Word (.docx), OpenDocument (.odt), TEI (.xml) ou texte (.txt). Titres, paragraphes, citations, vers, notes, italique, gras et exposants sont repris.',
     projet: 'Un projet enregistré (.moderniser.json) : texte, règles, décisions, journal et relecture.',
     profil: 'Un profil de règles (.json). S’il est déjà chargé, ses changements sont montrés avant la mise à jour.',
-    lexique: 'Un lexique du français moderne, à la place du lexique fourni (Grammalecte) : un fichier texte, une forme par ligne, éventuellement compressé (.gz). Dans une même clé sans accents, l’ordre du fichier est l’ordre des propositions. Il reste dans ce navigateur et n’est pas mis dans le projet.',
+    lexique: 'Remplace le lexique fourni : une forme par ligne (.txt ou .gz), la plus fréquente d’abord parmi celles qui ne diffèrent que par les accents. Gardé dans ce navigateur, pas dans le projet.',
   };
   const accept: Record<Tab, string> = { texte: '.docx,.odt,.xml,.txt', projet: '.json', profil: '.json', lexique: '.txt,.gz' };
 
@@ -149,7 +149,7 @@
     </dl>
     {#if imp.report.styles.length}
       <div class="kicker">Styles et rôles</div>
-      <p class="note">Chaque style du document reçoit un rôle. Le rôle est deviné d'après le nom du style : corrigez-le si besoin.</p>
+      <p class="note">Rôle de chaque style, deviné d'après son nom : corrigez au besoin.</p>
       {#each imp.report.styles as sr (sr.name)}
         <div class="srow">
           <div class="sl">
@@ -174,7 +174,7 @@
       {/each}
     {/if}
     {#each imp.report.warns as wn (wn)}<p class="note warn">{wn}</p>{/each}
-    {#if a.engine}<p class="note">Le texte en cours sera remplacé : enregistrez-le d'abord si besoin. Les règles et les profils sont gardés ; les décisions, propres à l'ancien texte, ne le sont pas.</p>{/if}
+    {#if a.engine}<p class="note">Remplace le texte en cours (enregistrez-le d'abord si besoin). Règles et profils sont gardés, pas les décisions.</p>{/if}
     <div class="btns"><button type="button" class="btn-primary" disabled={!blocs.length} onclick={adopt}>Ouvrir ce texte</button><button type="button" class="btn" onclick={clear}>Annuler</button></div>
   {/if}
 

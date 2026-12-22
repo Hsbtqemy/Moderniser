@@ -206,8 +206,17 @@ export function compileRule(r: RuleDef, lexicon: Lexicon = EMPTY_LEXICON): Compi
   if (r.kind === 'join') {
     const pairs = parseJoinList(r.list);
     const link = LINK_TEXT[r.link ?? 'hyphen'];
-    const L = new Map(joinWords(r.left).map((x) => [fold(x), x]));
-    const R = new Map(joinWords(r.right).map((x) => [fold(x), x]));
+    // « la là » : la forme accentuée l'emporte sur celle qui n'en diffère que par les accents
+    const classOf = (s: string | undefined) => {
+      const m = new Map<string, string>();
+      for (const x of joinWords(s)) {
+        const k = fold(x);
+        if (!m.has(k) || x.toLowerCase() !== k) m.set(k, x);
+      }
+      return m;
+    };
+    const L = classOf(r.left);
+    const R = classOf(r.right);
     const first = new Set<string>([...pairs.keys()].map((k) => k.slice(0, k.indexOf(' '))));
     if (R.size) for (const k of L.keys()) first.add(k);
     let maxVars = 1;
