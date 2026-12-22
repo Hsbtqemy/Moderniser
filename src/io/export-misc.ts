@@ -21,9 +21,10 @@ export interface PendingRow {
 }
 
 /** Contexte d'un mot : quelques mots avant et après, le mot entre crochets. */
-export function contextOf(engine: Engine, w: number, span = 6): string {
+export function contextOf(engine: Engine, w: number, span = 6, w2 = w): string {
   const doc = engine.doc;
   const ti = doc.wordToken[w];
+  const tj = doc.wordToken[w2];
   const b = doc.wordBlock[w];
   const [t0, t1] = doc.blockTokens[b];
   const txt = (a: number, z: number) => {
@@ -31,7 +32,7 @@ export function contextOf(engine: Engine, w: number, span = 6): string {
     for (let i = Math.max(t0, a); i < Math.min(t1, z); i++) s += tokenText(doc, i);
     return s.replace(/\uE000/g, '');
   };
-  return (txt(ti - span, ti) + '[' + tokenText(doc, ti) + ']' + txt(ti + 1, ti + 1 + span)).trim();
+  return (txt(ti - span, ti) + '[' + txt(ti, tj + 1) + ']' + txt(tj + 1, tj + 1 + span)).trim();
 }
 
 export function pendingRows(engine: Engine, scope: Scope = 'all'): PendingRow[] {
@@ -45,7 +46,7 @@ export function pendingRows(engine: Engine, scope: Scope = 'all'): PendingRow[] 
         w: it.w,
         block,
         label: labels[block],
-        orig: engine.orig(it.w),
+        orig: it.w2 !== undefined ? engine.span(it.w, it.w2) : engine.orig(it.w),
         current: it.before,
         proposals: it.forms.join(' / '),
         rule: r.label,

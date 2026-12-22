@@ -11,8 +11,8 @@
     return {
       x: Math.min(h.x, window.innerWidth - 290),
       y: h.y + 6,
-      cur: e.form(h.w),
-      orig: e.orig(h.w),
+      cur: e.shown(h.w),
+      orig: e.junction(h.w) ? e.span(e.junction(h.w)!.left, e.junction(h.w)!.right) : e.orig(h.w),
       chain: chain.length ? chain.map((c) => c.label).join(' · ') : 'Forme d’origine',
       props: props.length ? props.length + ' proposition(s) : ' + props.map((p) => p.forms.join(' / ')).join(' ; ') : '',
     };

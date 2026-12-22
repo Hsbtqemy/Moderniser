@@ -1,6 +1,6 @@
 <script lang="ts">
   import { atelier as a, CATS } from '../state.svelte';
-  import { autoLabel, type Context, type Position, type RuleDef } from '../../engine';
+  import { autoLabel, joinWords, type Context, type Link, type Position, type RuleDef } from '../../engine';
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
 
@@ -22,7 +22,7 @@
   const groups = $derived.by(() => {
     const g = new Map<string, { orig: string; after: string; n: number }>();
     for (const it of live?.items ?? []) {
-      const o = a.engine!.orig(it.w);
+      const o = it.w2 !== undefined ? a.engine!.span(it.w, it.w2) : a.engine!.orig(it.w);
       const after = it.forms.join(' / ');
       const k = o + '\u0001' + after;
       const x = g.get(k);
@@ -33,8 +33,15 @@
   });
   let groupsShown = $state(12);
 
-  const hasVariants = $derived(r.kind === 'lex' || (r.kind === 'sub' && (r.to ?? '').includes('/')) || (r.kind === 'list' && /=[^\n]*\//.test(r.list ?? '')));
-  const cantSave = $derived(r.kind === 'sub' ? !r.from : r.kind === 'list' ? !(r.list ?? '').includes('=') : false);
+  const hasVariants = $derived(r.kind === 'lex' || (r.kind === 'sub' && (r.to ?? '').includes('/')) || ((r.kind === 'list' || r.kind === 'join') && /=[^\n]*\//.test(r.list ?? '')));
+  const cantSave = $derived(
+    r.kind === 'sub' ? !r.from : r.kind === 'list' ? !(r.list ?? '').includes('=') : r.kind === 'join' ? !(r.left?.trim() && r.right?.trim()) && !(r.list ?? '').includes('=') : false,
+  );
+  const LINKS: Array<{ v: Link; label: string }> = [
+    { v: 'hyphen', label: 'Trait d’union' },
+    { v: 'solid', label: 'Soudés' },
+    { v: 'space', label: 'Séparés' },
+  ];
 
   const POS: Array<{ v: Position; label: string }> = [
     { v: 'any', label: 'Partout' },
@@ -88,6 +95,10 @@
   const same = (x: RuleDef, y: RuleDef) => {
     if (x.kind !== y.kind) return false;
     if (y.kind === 'lex') return true;
+    if (y.kind === 'join') {
+      const ws = (t: string | undefined) => joinWords(t).map((z) => z.toLowerCase()).sort().join(' ');
+      return (!!ws(y.left) || !!listKey(y.list)) && ws(x.left) === ws(y.left) && ws(x.right) === ws(y.right) && (x.link ?? 'hyphen') === (y.link ?? 'hyphen') && listKey(x.list) === listKey(y.list);
+    }
     if (y.kind === 'list') return !!listKey(y.list) && listKey(x.list) === listKey(y.list) && (x.cs === 'exact') === (y.cs === 'exact');
     return (
       !!y.from &&
@@ -139,7 +150,7 @@
     const o: string[] = [];
     if (r.kind === 'sub' && r.pos && r.pos !== 'any') o.push(POS.find((p) => p.v === r.pos)!.label.toLowerCase());
     if (r.kind === 'sub' && r.pos !== 'word' && ((r.before && r.before !== 'any') || (r.after && r.after !== 'any'))) o.push('entourage');
-    if (r.kind !== 'lex' && r.cs === 'exact') o.push('casse respectée');
+    if (r.kind !== 'lex' && r.kind !== 'join' && r.cs === 'exact') o.push('casse respectée');
     const nx = (r.exc ?? []).length;
     if (nx) o.push(nx + (nx > 1 ? ' exceptions' : ' exception'));
     const nv = (r.ex ?? []).length + (r.cex ?? []).length;
@@ -173,6 +184,7 @@
       <button type="button" class="seg" aria-pressed={r.kind === 'sub'} onclick={() => set({ kind: 'sub' })}>Remplacement</button>
       <button type="button" class="seg" aria-pressed={r.kind === 'list'} onclick={() => set({ kind: 'list' })}>Liste</button>
       <button type="button" class="seg" aria-pressed={r.kind === 'lex'} onclick={() => set({ kind: 'lex' })}>Lexique</button>
+      <button type="button" class="seg" aria-pressed={r.kind === 'join'} onclick={() => set({ kind: 'join' })}>Jonction</button>
     </div>
 
     {#if r.kind === 'sub'}
@@ -188,6 +200,21 @@
       </label>
       {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
       <label class="chk"><input type="checkbox" checked={r.final !== false} onchange={(e) => set({ final: (e.target as HTMLInputElement).checked ? undefined : false })} /><span>Formes définitives : les règles placées après ne modifient plus les mots de cette liste.</span></label>
+    {:else if r.kind === 'join'}
+      <div class="two">
+        <label class="lab">Premiers mots<input class="field field-serif" type="text" value={r.left ?? ''} oninput={(e) => typing({ left: val(e) })} onchange={flush} placeholder="celui celle ceux celles" /></label>
+        <label class="lab">Seconds mots<input class="field field-serif" type="text" value={r.right ?? ''} oninput={(e) => typing({ right: val(e) })} onchange={flush} placeholder="ci là" /></label>
+      </div>
+      <div role="group" aria-label="Ce qui lie les deux mots" class="segs">
+        {#each LINKS as o (o.v)}
+          <button type="button" class="seg" aria-pressed={(r.link ?? 'hyphen') === o.v} onclick={() => set({ link: o.v === 'hyphen' ? undefined : o.v })}>{o.label}</button>
+        {/each}
+      </div>
+      <p class="note">Deux mots voisins, l'un pris dans chaque liste, sont joints : celle ci, celle-cy une fois modernisé, donnent celle-ci. Les accents ne comptent pas pour reconnaître un mot ; c'est la graphie écrite ici qui est retenue (la → là).</p>
+      <label class="lab">Paires particulières (facultatif) : deux mots = forme jointe. Variantes séparées par « / ».
+        <textarea class="field field-serif" rows="3" value={r.list ?? ''} oninput={(e) => typing({ list: val(e) })} onchange={flush} placeholder="long temps = longtemps"></textarea>
+      </label>
+      {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
     {:else}
       <p class="note">Un mot qui ne diffère d'une forme moderne que par ses accents reçoit cette forme (« premiere » → « première »). Un mot qui existe tel quel n'est jamais modifié.</p>
       {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
@@ -214,7 +241,7 @@
       {#each groups.slice(0, groupsShown) as g (g.orig + g.after)}
         <div class="grp">
           <span class="serif">{g.orig} → <strong>{g.after}</strong> <span class="n">×{g.n}</span></span>
-          {#if !locked}<button type="button" class="btn-link" aria-label={'Exclure ' + g.orig} onclick={() => set({ exc: [...new Set([...(r.exc ?? []), g.orig])] })}>Exclure</button>{/if}
+          {#if !locked && r.kind !== 'join'}<button type="button" class="btn-link" aria-label={'Exclure ' + g.orig} onclick={() => set({ exc: [...new Set([...(r.exc ?? []), g.orig])] })}>Exclure</button>{/if}
         </div>
       {/each}
       {#if groups.length > groupsShown}<button type="button" class="btn-link" onclick={() => (groupsShown += 30)}>Voir plus de formes ({groups.length - groupsShown})</button>{/if}
@@ -260,7 +287,7 @@
       </div>
     {/if}
     {/if}
-    {#if r.kind !== 'lex'}
+    {#if r.kind !== 'lex' && r.kind !== 'join'}
       <div class="kicker">Majuscules et minuscules</div>
       <div role="group" aria-label="Casse" class="segs">
         <button type="button" class="seg" aria-pressed={r.cs !== 'exact'} onclick={() => set({ cs: undefined })}>Indifférentes</button>

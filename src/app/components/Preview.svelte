@@ -26,7 +26,7 @@
     shownN = PAGE;
   });
 
-  type Row = { w: number; before: string; forms: string[]; each: boolean; deps: string[]; depForm: string };
+  type Row = { w: number; w2?: number; before: string; forms: string[]; each: boolean; deps: string[]; depForm: string };
   const rows = $derived.by((): Row[] => {
     const p = pv;
     const e = a.engine;
@@ -35,8 +35,8 @@
     return p.words.map((w) => ({ w, before: e.form(w), forms: [p.text], each: false, deps: [], depForm: '' }));
   });
 
-  const ctx = (w: number) => {
-    const c = contextOf(a.engine!, w, 6);
+  const ctx = (w: number, w2?: number) => {
+    const c = contextOf(a.engine!, w, 6, w2);
     const i = c.indexOf('[');
     const j = c.lastIndexOf(']');
     return { left: c.slice(0, i), right: c.slice(j + 1) };
@@ -133,7 +133,7 @@
         <thead><tr><th scope="col">Garder</th><th scope="col">Changement et contexte</th></tr></thead>
         <tbody>
           {#each shownRows.slice(0, shownN) as it (it.w)}
-            {const c = $derived(ctx(it.w))}
+            {const c = $derived(ctx(it.w, it.w2))}
             {const ch = $derived(chosen(it.w))}
             {const needs = $derived(it.each && ch === undefined)}
             <tr>

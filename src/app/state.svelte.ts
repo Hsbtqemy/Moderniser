@@ -92,10 +92,13 @@ export type DeadEnd = { end: string; damage: boolean };
 const PROJECT_KEY = 'projet';
 const LEXICON_KEY = 'lexique';
 
-/** Place une règle nouvelle : avant la première règle d'accents active, sauf si c'en est une. */
+/**
+ * Place une règle nouvelle : avant la première règle d'accents active, sauf si c'en est une.
+ * Une jonction va en fin de liste : elle porte sur les mots une fois modernisés.
+ */
 function placeNew(list: RuleDef[], r: RuleDef): RuleDef[] {
   const out = [...list];
-  const k = r.kind === 'lex' ? -1 : out.findIndex((x) => x.kind === 'lex' && !x.off);
+  const k = r.kind === 'lex' || r.kind === 'join' ? -1 : out.findIndex((x) => (x.kind === 'lex' || x.kind === 'join') && !x.off);
   if (k < 0) out.push(r);
   else out.splice(k, 0, r);
   return out;
@@ -183,18 +186,19 @@ export class Atelier {
   /** Mots en attente dans l'aperçu ou dans l'éditeur : forme affichée, ou null si une variante reste à choisir. */
   pending = $derived.by(() => {
     void this.rev;
-    const m = new Map<number, { after: string; title: string }>();
+    // span : second mot d'une jonction, absorbé dans l'affichage
+    const m = new Map<number, { after: string; title: string; span?: number }>();
     const pv = this.preview;
     if (pv?.kind === 'rule') {
       for (const it of pv.result.items) {
         if (pv.excluded.has(it.w)) continue;
         const c = pv.choices.get(it.w) ?? (it.each ? null : 0);
-        m.set(it.w, c === null ? { after: it.before, title: 'À choisir : ' + it.forms.join(' / ') } : { after: it.forms[c] ?? it.after, title: 'Aperçu : ' + it.before + ' → ' + (it.forms[c] ?? it.after) });
+        m.set(it.w, c === null ? { after: it.before, title: 'À choisir : ' + it.forms.join(' / '), span: it.w2 } : { after: it.forms[c] ?? it.after, title: 'Aperçu : ' + it.before + ' → ' + (it.forms[c] ?? it.after), span: it.w2 });
       }
     } else if (pv?.kind === 'manual') {
       for (const w of pv.words) if (!pv.excluded.has(w)) m.set(w, { after: pv.text, title: 'Aperçu : ' + this.engine!.form(w) + ' → ' + pv.text });
     } else if (this.edit && this.engine?.rule(this.edit.id)) {
-      for (const it of this.liveEdit?.items ?? []) m.set(it.w, { after: it.forms.join(' / '), title: 'Règle en cours d’écriture : ' + it.before + ' → ' + it.forms.join(' / ') });
+      for (const it of this.liveEdit?.items ?? []) m.set(it.w, { after: it.forms.join(' / '), title: 'Règle en cours d’écriture : ' + it.before + ' → ' + it.forms.join(' / '), span: it.w2 });
     }
     return m;
   });
@@ -403,11 +407,11 @@ export class Atelier {
     if (!this.leaveEdit()) return 0;
     const defs: RuleDef[] = specs.map((sp) => ({ ...sp, id: 't' + this.seq++, prof: 'texte' }));
     const rules = [...e.ruleDefs];
-    const graph = defs.filter((r) => r.kind !== 'lex');
-    const at = rules.findIndex((r) => r.kind === 'lex' && !r.off);
+    const graph = defs.filter((r) => r.kind !== 'lex' && r.kind !== 'join');
+    const at = rules.findIndex((r) => (r.kind === 'lex' || r.kind === 'join') && !r.off);
     if (at < 0) rules.push(...graph);
     else rules.splice(at, 0, ...graph);
-    rules.push(...defs.filter((r) => r.kind === 'lex'));
+    rules.push(...defs.filter((r) => r.kind === 'lex'), ...defs.filter((r) => r.kind === 'join'));
     e.setRules(rules);
     this.preview = null;
     this.sel = null;
@@ -649,7 +653,7 @@ export class Atelier {
   deadEnds(): Map<number, DeadEnd> {
     const pv = this.preview;
     const e = this.engine;
-    if (pv?.kind !== 'rule' || !e || !this.lexicon.size) return new Map();
+    if (pv?.kind !== 'rule' || !e || !this.lexicon.size || e.rule(pv.ruleId)?.join) return new Map();
     const c = this.deadCache;
     if (c && c.result === pv.result && c.choices === pv.choices && c.lex === this.lexicon) return c.out;
     const lex = this.lexicon;
@@ -812,6 +816,15 @@ export class Atelier {
     this.touch();
   }
 
+  /** Défait la jonction dont le mot fait partie. */
+  unjoin(w: number) {
+    const e = this.engine;
+    const j = e?.junction(w);
+    if (!e || !j) return;
+    e.unapply(j.ruleId, [j.left], 'Jonction défaite : ' + j.text);
+    this.touch();
+  }
+
   clearManual(w: number) {
     const e = this.engine;
     if (!e) return;
@@ -914,7 +927,8 @@ export class Atelier {
     for (const k of Object.keys(r) as Array<keyof RuleDef>) if (r[k] === undefined) delete r[k];
     this.edit = { ...ed, r };
     // une règle nouvelle qui devient (ou cesse d'être) une règle d'accents change de place
-    if (ed.isNew && (r.kind === 'lex') !== (ed.r.kind === 'lex')) e.setRules(placeNew(e.ruleDefs.filter((x) => x.id !== ed.id), r));
+    const tail = (k: RuleDef['kind']) => k === 'lex' || k === 'join';
+    if (ed.isNew && r.kind !== ed.r.kind && (tail(r.kind) || tail(ed.r.kind))) e.setRules(placeNew(e.ruleDefs.filter((x) => x.id !== ed.id), r));
     else e.setRules(e.ruleDefs.map((x) => (x.id === ed.id ? r : x)));
     this.touch(false);
   }

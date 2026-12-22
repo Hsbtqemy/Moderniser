@@ -55,7 +55,7 @@ function inline(engine: Engine, b: number, mode: TeiMode, notes: Map<number, num
       const changed = p.fin !== p.orig;
       const attr = p.manual
         ? ' type="' + (p.manual.kind === 'kept' ? 'conserve' : p.manual.kind === 'variant' ? 'variante' : 'manuel') + '"'
-        : ' type="regle" ana="' + engine.appliedRuleIds(p.w).map((id) => '#regle-' + xmlId(id)).join(' ') + '"';
+        : ' type="regle" ana="' + [...new Set([...engine.appliedRuleIds(p.w), ...(p.w2 === undefined ? [] : engine.appliedRuleIds(p.w2))])].map((id) => '#regle-' + xmlId(id)).join(' ') + '"';
       if (mixed) {
         f = '';
         const o = partsXml(origParts(p.orig, p.fa));

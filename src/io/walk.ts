@@ -7,7 +7,8 @@ import { NOTE_CALL, formatAt, tokenText, type Doc, type Engine, type ManualEntry
 import type { Fmt } from './format';
 
 export type Piece =
-  | { kind: 'word'; w: number; orig: string; fin: string; fa: Fmt[]; manual?: ManualEntry }
+  /** Un mot ; ou deux mots joints (`w2` : le second), `orig` couvrant alors les deux et ce qui les sépare. */
+  | { kind: 'word'; w: number; w2?: number; orig: string; fin: string; fa: Fmt[]; manual?: ManualEntry }
   | { kind: 'sep'; text: string; f: Fmt }
   | { kind: 'call'; n: number };
 
@@ -20,6 +21,17 @@ export function* pieces(engine: Engine, b: number): Generator<Piece> {
   let ci = 0;
   for (let i = t0; i < t1; i++) {
     const tk = { text: tokenText(doc, i), word: doc.tokWord[i] === 1 };
+    if (tk.word) {
+      const j = engine.junction(w);
+      if (j && j.left === w) {
+        const orig = engine.span(w, j.right);
+        yield { kind: 'word', w, w2: j.right, orig, fin: j.text, fa: formatAt(block, off, orig.length), manual: engine.manual(w) };
+        off += orig.length;
+        i = doc.wordToken[j.right];
+        w = j.right + 1;
+        continue;
+      }
+    }
     const fa = formatAt(block, off, tk.text.length);
     if (tk.word) {
       yield { kind: 'word', w, orig: tk.text, fin: engine.form(w), fa, manual: engine.manual(w) };

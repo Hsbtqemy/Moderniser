@@ -25,7 +25,9 @@
       const form = e.ruleForm(w, new Map(props.map((p) => [p.ruleId, 0])));
       combo = { form, label: 'Les ' + props.length + ' propositions, dans l’ordre des règles' };
     }
+    const j = e.junction(w);
     return {
+      join: j ? { text: j.text, span: e.span(j.left, j.right) } : null,
       para: a.labels[e.doc.wordBlock[w]],
       cur,
       orig,
@@ -68,8 +70,8 @@
   <div class="top">
     <div>
       <div class="meta">{pc.para} · fiche du mot</div>
-      <div class="cur serif">{pc.cur}</div>
-      <div class="meta">original : <span class="serif o">{pc.orig}</span> · {pc.how}</div>
+      <div class="cur serif">{pc.join?.text ?? pc.cur}</div>
+      <div class="meta">original : <span class="serif o">{pc.join?.span ?? pc.orig}</span> · {pc.join ? 'mots joints' : pc.how}</div>
     </div>
     <button type="button" class="btn-ghost icon-btn" aria-label="Fermer la fiche" onclick={() => a.closeSel()}><Icon name="close" /></button>
   </div>
@@ -121,6 +123,12 @@
     </div>
   {/if}
 
+  {#if pc.join}
+  <p class="muted small note">Deux mots joints. Pour corriger l'un d'eux à la main, défaites d'abord la jonction.</p>
+  <div class="btns more">
+    <button type="button" class="btn-ghost" onclick={() => a.unjoin(w)}>Défaire la jonction</button>
+  </div>
+  {:else}
   <div class="kicker">Corriger à la main</div>
   <form class="man" onsubmit={(e) => { e.preventDefault(); save(); }}>
     <input id="draft" class="field field-serif" type="text" aria-label="Nouvelle forme" bind:value={draft} />
@@ -132,6 +140,7 @@
     {#if pc.nSame > 1}<button type="button" class="btn-ghost" onclick={same}>« {pc.orig} » ailleurs ({pc.nSame - 1})</button>{/if}
     <button type="button" class="btn-ghost" onclick={makeRule}>{pc.manual?.kind === 'manual' || (draft.trim() && draft.trim() !== pc.cur) ? 'En faire une règle' : 'Créer une règle depuis ce mot'}</button>
   </div>
+  {/if}
 </section>
 
 <style>
@@ -141,6 +150,8 @@
   .cur { font-size: 28px; line-height: 1.2; margin: 2px 0; }
   .o { font-size: 16px; color: var(--ink-2); }
   .line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line-2); font-size: 15px; }
+  .line > .serif { white-space: nowrap; }
+  .note { margin: 8px 0 0; }
   .muted { color: var(--muted); }
   .small { font-size: 12px; }
   .big { font-size: 17px; }

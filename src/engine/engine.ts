@@ -19,7 +19,7 @@
  */
 
 import type { Doc } from './text';
-import { compileRule, formsOf, type CompiledRule, type RuleDef } from './rules';
+import { compileRule, fold, type CompiledRule, type RuleDef } from './rules';
 import { EMPTY_LEXICON, type Lexicon } from './lexicon';
 
 /** Portée d'une opération : tout le texte, ou un intervalle de blocs [from, to] (bornes comprises). */
@@ -34,6 +34,8 @@ export interface ManualEntry {
 export interface Candidate {
   /** Numéro du mot dans le texte. */
   w: number;
+  /** Jonction : numéro du second mot (le passage va de `w` à `w2`). */
+  w2?: number;
   before: string;
   after: string;
   /** Formes possibles (plusieurs pour une règle à variantes). */
@@ -108,6 +110,20 @@ export interface EngineState {
   seq: number;
 }
 
+/** Deux mots joints : le premier porte la décision, le second est absorbé. */
+export interface Junction {
+  left: number;
+  right: number;
+  /** Forme des deux mots joints. */
+  text: string;
+  /** Passage avant la jonction : les deux mots modernisés et ce qui les sépare dans l'original. */
+  before: string;
+  ruleId: string;
+}
+
+/** Ce qui peut séparer deux mots que l'on joint : des espaces, un trait d'union, une apostrophe. */
+const JOINABLE = /^(?:[ \u00a0\t]+|[ \u00a0]*[-‐‑][ \u00a0]*|['’])$/u;
+
 interface ChainResult {
   w: string;
   lockedBy: CompiledRule | null;
@@ -177,6 +193,12 @@ export class Engine {
 
   private cache = new Map<string, GroupCache>();
   private groupsCache: Map<string, number[]> | null = null;
+  /** Augmente à chaque changement (règles, décisions, corrections) : clé des calculs gardés ci-dessous. */
+  private ver = 0;
+  private finalsMemo: { ver: number; forms: string[] } | null = null;
+  private juncMemo: { ver: number; left: Map<number, Junction>; right: Map<number, number> } | null = null;
+  private joinCandMemo = new Map<string, Candidate[]>();
+  private foldMemo = new Map<string, string>();
 
   constructor(doc: Doc, defs: RuleDef[] = [], lexicon: Lexicon = EMPTY_LEXICON) {
     this.doc = doc;
@@ -209,6 +231,12 @@ export class Engine {
     this.compiled = this.defs.map((d) => compileRule(d, this.lex));
     this.ruleIndex = new Map(this.compiled.map((r, i) => [r.id, i]));
     this.cache.clear();
+    this.changed();
+  }
+
+  private changed(): void {
+    this.ver++;
+    this.joinCandMemo.clear();
   }
 
   rule(id: string): CompiledRule | undefined {
@@ -254,9 +282,141 @@ export class Engine {
     let w = doc.blockWords[b][0];
     let out = '';
     for (let i = t0; i < t1; i++) {
-      if (doc.tokWord[i]) out += this.form(w++);
-      else out += text.slice(doc.tokStart[i], i + 1 < t1 ? doc.tokStart[i + 1] : text.length);
+      if (doc.tokWord[i]) {
+        const j = this.junction(w);
+        if (j && j.left === w) {
+          out += j.text;
+          i = doc.wordToken[j.right];
+          w = j.right + 1;
+        } else out += this.form(w++);
+      } else out += text.slice(doc.tokStart[i], i + 1 < t1 ? doc.tokStart[i + 1] : text.length);
     }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- jonctions
+
+  private fold(s: string): string {
+    let f = this.foldMemo.get(s);
+    if (f === undefined) {
+      if (this.foldMemo.size > 200_000) this.foldMemo.clear();
+      this.foldMemo.set(s, (f = fold(s)));
+    }
+    return f;
+  }
+
+  /** Forme modernisée de chaque mot (gardée jusqu'au prochain changement). */
+  private finals(): string[] {
+    if (this.finalsMemo?.ver === this.ver) return this.finalsMemo.forms;
+    const forms = new Array<string>(this.wordCount);
+    for (const words of this.groups().values()) {
+      const w0 = words[0];
+      const f = this.compute(this.doc.wordForm[w0], this.dec[w0], this.sig[w0]).w;
+      for (const w of words) forms[w] = f;
+    }
+    for (const [w, m] of this.manualMap) forms[w] = m.text;
+    this.finalsMemo = { ver: this.ver, forms };
+    return forms;
+  }
+
+  /** Ce qui sépare le mot `w` du suivant, s'ils peuvent être joints (même bloc, rien d'autre entre eux) ; sinon null. */
+  separator(w: number): string | null {
+    const d = this.doc;
+    if (w < 0 || w + 1 >= this.wordCount || d.wordBlock[w] !== d.wordBlock[w + 1]) return null;
+    const t = d.wordToken[w];
+    if (d.wordToken[w + 1] !== t + 2) return null;
+    const txt = d.blocks[d.wordBlock[w]].text.slice(d.tokStart[t + 1], d.tokStart[t + 2]);
+    return JOINABLE.test(txt) ? txt : null;
+  }
+
+  private joinRules(): CompiledRule[] {
+    return this.compiled.filter((r) => r.join && !r.off);
+  }
+
+  /** Jonctions en place : celles que l'expert a appliquées et qui valent encore pour les formes actuelles. */
+  private junctions(): { left: Map<number, Junction>; right: Map<number, number> } {
+    if (this.juncMemo?.ver === this.ver) return this.juncMemo;
+    const left = new Map<number, Junction>();
+    const right = new Map<number, number>();
+    const rules = this.joinRules();
+    if (rules.length) {
+      const F = this.finals();
+      for (let w = 0; w < this.wordCount - 1; w++) {
+        const d = this.dec[w];
+        if (!d || right.has(w)) continue;
+        for (const r of rules) {
+          const vi = d.get(r.id);
+          if (vi === undefined) continue;
+          const sep = this.separator(w);
+          if (sep === null) break;
+          const text = r.join!(F[w], F[w + 1], this.orig(w), this.orig(w + 1), vi);
+          if (text === null) continue;
+          left.set(w, { left: w, right: w + 1, text, before: F[w] + sep + F[w + 1], ruleId: r.id });
+          right.set(w + 1, w);
+          break;
+        }
+      }
+    }
+    this.juncMemo = { ver: this.ver, left, right };
+    return this.juncMemo;
+  }
+
+  /** Jonction dont le mot fait partie (premier ou second mot), ou null. */
+  junction(w: number): Junction | null {
+    const J = this.junctions();
+    const l = J.left.get(w);
+    if (l) return l;
+    const r = J.right.get(w);
+    return r === undefined ? null : J.left.get(r)!;
+  }
+
+  /** Forme affichée : celle des deux mots joints si le mot fait partie d'une jonction, sinon sa forme modernisée. */
+  shown(w: number): string {
+    return this.junction(w)?.text ?? this.form(w);
+  }
+
+  /** Texte d'origine des mots `w` à `w2` (mêmes bloc), séparateurs compris. */
+  span(w: number, w2: number): string {
+    const d = this.doc;
+    const b = d.wordBlock[w];
+    const t = d.wordToken[w2];
+    const end = t + 1 < d.blockTokens[b][1] ? d.tokStart[t + 1] : d.blocks[b].text.length;
+    return d.blocks[b].text.slice(d.tokStart[d.wordToken[w]], end);
+  }
+
+  /** Candidat d'une règle de jonction pour le mot `w` et le suivant (sans tenir compte des jonctions en place). */
+  private joinAt(r: CompiledRule, w: number, F: string[]): Candidate | null {
+    if (!r.joinFirst!.has(this.fold(F[w])) && !r.joinFirst!.has(this.fold(this.orig(w)))) return null;
+    const sep = this.separator(w);
+    if (sep === null) return null;
+    const forms: string[] = [];
+    for (let vi = 0; vi < r.maxVars; vi++) {
+      const t = r.join!(F[w], F[w + 1], this.orig(w), this.orig(w + 1), vi);
+      if (t !== null && !forms.includes(t)) forms.push(t);
+    }
+    if (!forms.length) return null;
+    const before = F[w] + sep + F[w + 1];
+    if (forms.length === 1 && forms[0] === before) return null;
+    return { w, w2: w + 1, before, after: forms[0], forms, each: r.each && forms.length > 1, deps: [], depForm: '' };
+  }
+
+  /** Candidats d'une règle de jonction : paires de mots voisins, hors jonctions déjà en place. */
+  private joinCandidates(r: CompiledRule, scope: Scope): Candidate[] {
+    const key = r.id + '|' + (scope === 'all' ? 'all' : scope.from + '-' + scope.to);
+    const hit = this.joinCandMemo.get(key);
+    if (hit) return hit;
+    const out: Candidate[] = [];
+    if (!r.off && r.join) {
+      const F = this.finals();
+      const J = this.junctions();
+      const [w0, w1] = scope === 'all' ? [0, this.wordCount] : [this.doc.blockWords[scope.from]?.[0] ?? 0, this.doc.blockWords[scope.to]?.[1] ?? 0];
+      for (let w = w0; w < Math.min(w1, this.wordCount - 1); w++) {
+        if (this.dec[w]?.has(r.id) || J.left.has(w) || J.right.has(w) || J.left.has(w + 1)) continue;
+        const c = this.joinAt(r, w, F);
+        if (c) out.push(c);
+      }
+    }
+    this.joinCandMemo.set(key, out);
     return out;
   }
 
@@ -390,6 +550,10 @@ export class Engine {
     if (idx === undefined) return res;
     const rule = this.compiled[idx];
     if (rule.off) return res;
+    if (rule.join) {
+      res.items = this.joinCandidates(rule, scope).slice();
+      return res;
+    }
     const earlier = this.earlier(idx);
 
     for (const words of this.groups().values()) {
@@ -473,11 +637,11 @@ export class Engine {
       const base = this.gc(formId, dec, sig).base;
       for (let i = 0; i < n; i++) {
         const r = this.compiled[i];
-        if (r.off || dec?.has(r.id)) continue;
+        if (r.off || r.join || dec?.has(r.id)) continue;
         if (this.plus(formId, dec, sig, i) !== base) totals[i] += free;
       }
     }
-    this.compiled.forEach((r, i) => out.set(r.id, totals[i]));
+    this.compiled.forEach((r, i) => out.set(r.id, r.join ? this.joinCandidates(r, scope).length : totals[i]));
     return out;
   }
 
@@ -489,8 +653,15 @@ export class Engine {
     const sig = this.sig[w];
     const before = this.compute(formId, dec, sig).w;
     const out: Proposition[] = [];
+    const J = this.junctions();
     this.compiled.forEach((r, idx) => {
       if (r.off || dec?.has(r.id)) return;
+      if (r.join) {
+        if (J.left.has(w) || J.right.has(w) || J.left.has(w + 1)) return;
+        const c = this.joinAt(r, w, this.finals());
+        if (c) out.push({ ruleId: r.id, label: r.label, forms: c.forms, each: c.each, deps: [], depForm: '' });
+        return;
+      }
       const after = this.compute(formId, dec, sig, new Map([[r.id, 0]])).w;
       if (after === before) return;
       const forms = r.maxVars > 1 ? this.formsAt(formId, dec, sig, r) : [after];
@@ -518,7 +689,7 @@ export class Engine {
       const before = this.compute(formId, dec, sig).w;
       let has = false;
       for (const r of this.compiled) {
-        if (r.off || dec?.has(r.id)) continue;
+        if (r.off || r.join || dec?.has(r.id)) continue;
         if (this.compute(formId, dec, sig, new Map([[r.id, 0]])).w !== before) {
           has = true;
           break;
@@ -527,6 +698,8 @@ export class Engine {
       if (!has) continue;
       for (const w of words) if (!this.manualMap.has(w) && this.inScope(scope, w)) out.push(w);
     }
+    const seen = new Set(out);
+    for (const r of this.joinRules()) for (const c of this.joinCandidates(r, scope)) if (!seen.has(c.w)) seen.add(c.w), out.push(c.w);
     return out.sort((a, b) => a - b);
   }
 
@@ -542,6 +715,8 @@ export class Engine {
       const label = m.kind === 'kept' ? 'Forme conservée (ancienne version d’une règle)' : m.kind === 'variant' ? 'Variante retenue' : 'Correction manuelle';
       steps.push({ from: res.w, to: m.text, label });
     }
+    const j = this.junction(w);
+    if (j) steps.push({ from: j.before, to: j.text, label: this.rule(j.ruleId)?.label ?? 'Jonction', ruleId: j.left === w ? j.ruleId : undefined });
     return steps;
   }
 
@@ -585,11 +760,26 @@ export class Engine {
       this.sig[w] = next;
     } else this.sig[w] = Engine.sigOf(d);
     this.groupsCache = null;
+    this.changed();
   }
 
   private setManualEntry(w: number, m: ManualEntry | undefined): void {
     if (m) this.manualMap.set(w, m);
     else this.manualMap.delete(w);
+    this.changed();
+  }
+
+  /** Retire une règle des mots donnés (une jonction défaite, par exemple), en une opération du journal. */
+  unapply(ruleId: string, words: readonly number[], label?: string): Op {
+    const rule = this.rule(ruleId);
+    const entries: OpEntry[] = [];
+    for (const w of words) {
+      const prevVi = this.dec[w]?.get(ruleId);
+      if (prevVi === undefined) continue;
+      this.setDecision(w, ruleId, undefined);
+      entries.push({ w, prevVi, vi: undefined });
+    }
+    return this.record({ type: 'rule', ruleId, label: label ?? 'Retirée : ' + (rule?.label ?? ruleId), entries });
   }
 
   private record(op: Omit<Op, 'id' | 'at'>): Op {
@@ -782,5 +972,6 @@ export class Engine {
     this.ops = state.journal.map((o) => ({ ...o, entries: o.entries.map((e) => ({ ...e })) }));
     this.seq = state.seq;
     this.groupsCache = null;
+    this.changed();
   }
 }

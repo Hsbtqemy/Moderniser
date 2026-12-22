@@ -22,7 +22,17 @@
     const hits = a.matchSet;
     const orig: OrigSeg[] = [];
     const mod: ModSeg[] = [];
+    // jonction en attente (aperçu) : le second mot et ce qui le sépare du premier ne s'affichent plus à droite
+    let skipTo = -1;
     for (const p of pieces(e, b)) {
+      if (skipTo >= 0) {
+        if (p.kind === 'sep') orig.push({ text: p.text, f: p.f });
+        else if (p.kind === 'word') {
+          for (const op of origParts(p.orig, p.fa)) orig.push({ text: op.text, f: op.f, w: p.w, changed: true });
+          if ((p.w2 ?? p.w) >= skipTo) skipTo = -1;
+        }
+        if (p.kind !== 'call') continue;
+      }
       if (p.kind === 'call') {
         orig.push({ text: '', f: '', call: p.n });
         mod.push({ t: 'call', n: p.n });
@@ -38,6 +48,7 @@
       for (const op of origParts(p.orig, p.fa)) orig.push({ text: op.text, f: op.f, w: p.w, changed: changed || !!pv });
       if (pv) {
         mod.push({ t: 'pend', text: pv.after, f: p.fa[0] ?? '', title: pv.title });
+        if (pv.span !== undefined) skipTo = pv.span;
         continue;
       }
       const nProps = has[p.w] ? 1 : 0;
@@ -48,7 +59,7 @@
         parts: modParts(p.orig, p.fin, p.fa),
         kind,
         hit: hits.has(p.w),
-        aria: (changed ? p.fin + ', original ' + p.orig : p.fin) + (nProps ? ', propositions disponibles' : '') + ' — ouvrir la fiche du mot',
+        aria: (changed ? p.fin + ', original ' + p.orig : p.fin) + (p.w2 !== undefined ? ', mots joints' : '') + (nProps ? ', propositions disponibles' : '') + ' — ouvrir la fiche du mot',
       });
     }
     return { orig, mod };

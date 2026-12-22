@@ -4,7 +4,8 @@
  * Trois types :
  * - `sub` : substitution de lettres (« ſ → s », « u → v entre voyelles ») ;
  * - `list` : liste de formes (« meſme = même », « connoiſſance = connaissance / connoissance ») ;
- * - `lex` : accents d'après le lexique moderne (« premiere » → « première »).
+ * - `lex` : accents d'après le lexique moderne (« premiere » → « première ») ;
+ * - `join` : jonction de deux mots voisins (« celle ci » → « celle-ci », « long temps » → « longtemps »).
  *
  * Une règle compilée transforme un mot : `fn(mot courant, mot d'origine, variante)`.
  * Une règle à variantes (« a → à / a ») propose plusieurs formes ; l'expert choisit.
@@ -12,7 +13,9 @@
 
 import { EMPTY_LEXICON, Lexicon } from './lexicon';
 
-export type RuleKind = 'sub' | 'list' | 'lex';
+export type RuleKind = 'sub' | 'list' | 'lex' | 'join';
+/** Ce qui lie deux mots joints : trait d'union, rien (mots soudés) ou espace. */
+export type Link = 'hyphen' | 'solid' | 'space';
 export type Position = 'any' | 'start' | 'end' | 'word';
 export type Context = 'any' | 'v' | 'c';
 
@@ -36,8 +39,12 @@ export interface RuleDef {
   pos?: Position;
   before?: Context;
   after?: Context;
-  /** Liste « ancienne = moderne », une par ligne (type `list`). */
+  /** Liste « ancienne = moderne », une par ligne (type `list`) ; pour une jonction, « celle cy = celle-ci ». */
   list?: string;
+  /** Jonction : premiers mots et seconds mots (séparés par des espaces ou des virgules), et ce qui les lie. */
+  left?: string;
+  right?: string;
+  link?: Link;
   /** Mots jamais modifiés par la règle. */
   exc?: string[];
   /** `each` : l'expert choisit la variante mot par mot ; `default` : la première variante s'applique. */
@@ -66,6 +73,40 @@ export interface CompiledRule {
   fn(w: string, orig: string, vi: number): string;
   /** Pour une liste : le mot figure-t-il dans la liste ? */
   matches?(w: string, orig: string): boolean;
+  /**
+   * Jonction : forme des deux mots joints (forme courante et forme d'origine de chacun), ou null
+   * s'ils ne sont pas concernés. La forme d'un mot seul n'est pas touchée (`fn` la rend telle quelle).
+   */
+  join?(l: string, r: string, ol: string, or: string, vi: number): string | null;
+  /** Jonction : premiers mots reconnus, sous forme repliée (voir `fold`). */
+  joinFirst?: ReadonlySet<string>;
+}
+
+/** Forme repliée pour reconnaître un mot sans tenir compte des accents ni du s long : « Là » → « la ». */
+export function fold(w: string): string {
+  return w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ſ/g, 's');
+}
+
+export const LINK_TEXT: Record<Link, string> = { hyphen: '-', solid: '', space: ' ' };
+const LINK_NAME: Record<Link, string> = { hyphen: 'trait d’union', solid: 'soudés', space: 'séparés' };
+
+/** Mots d'un champ de jonction : séparés par des espaces, des virgules ou des points-virgules. */
+export function joinWords(s: string | undefined): string[] {
+  return [...new Set((s ?? '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean))];
+}
+
+/** Lignes d'une liste de jonctions : « premier second = forme / variante ». */
+export function parseJoinList(txt: string | undefined): Map<string, string[]> {
+  const m = new Map<string, string[]>();
+  for (const line of (txt || '').split('\n')) {
+    const i = line.indexOf('=');
+    if (i < 0) continue;
+    const words = line.slice(0, i).trim().split(/[\s\-‐'’]+/).filter(Boolean);
+    if (words.length !== 2) continue;
+    const vals = line.slice(i + 1).split('/').map((v) => v.trim()).filter(Boolean);
+    if (vals.length) m.set(fold(words[0]) + ' ' + fold(words[1]), vals);
+  }
+  return m;
 }
 
 export const VOWELS = 'aeiouyàâäéèêëîïôöûùüœæ';
@@ -127,6 +168,14 @@ export function parseList(txt: string | undefined, exact: boolean): Map<string, 
 /** Libellé lisible d'une règle, quand l'expert ne l'a pas nommée. */
 export function autoLabel(r: RuleDef): string {
   if (r.kind === 'lex') return 'Accents d’après le lexique moderne';
+  if (r.kind === 'join') {
+    const L = joinWords(r.left);
+    const R = joinWords(r.right);
+    const few = (xs: string[]) => (xs.length > 3 ? xs.slice(0, 3).join(', ') + '…' : xs.join(', '));
+    if (L.length && R.length) return few(L) + ' + ' + few(R) + ' : ' + LINK_NAME[r.link ?? 'hyphen'];
+    const n = parseJoinList(r.list).size;
+    return n ? 'Jonctions (' + n + ')' : 'Nouvelle jonction';
+  }
   const cs = r.cs === 'exact' ? ' · casse exacte' : '';
   if (r.kind === 'list') return 'Liste de formes (' + parseList(r.list, r.cs === 'exact').size + ')' + cs;
   if (!r.from) return 'Nouvelle règle';
@@ -153,6 +202,29 @@ export function compileRule(r: RuleDef, lexicon: Lexicon = EMPTY_LEXICON): Compi
   const base = { id: r.id, label, def: r, off: !!r.off, final: false };
 
   if (r.off) return { ...base, maxVars: 1, each: false, fn: identity };
+
+  if (r.kind === 'join') {
+    const pairs = parseJoinList(r.list);
+    const link = LINK_TEXT[r.link ?? 'hyphen'];
+    const L = new Map(joinWords(r.left).map((x) => [fold(x), x]));
+    const R = new Map(joinWords(r.right).map((x) => [fold(x), x]));
+    const first = new Set<string>([...pairs.keys()].map((k) => k.slice(0, k.indexOf(' '))));
+    if (R.size) for (const k of L.keys()) first.add(k);
+    let maxVars = 1;
+    for (const v of pairs.values()) maxVars = Math.max(maxVars, v.length);
+    const join = (l: string, rr: string, ol: string, or: string, vi: number): string | null => {
+      if (excluded(l, ol) || excluded(rr, or)) return null;
+      const fl = fold(l);
+      const fr = fold(rr);
+      const v = pairs.get(fl + ' ' + fr) ?? pairs.get(fold(ol) + ' ' + fold(or));
+      if (v) return keepCase(l, v[vi] ?? v[0]);
+      const ml = L.get(fl) ?? L.get(fold(ol));
+      const mr = R.get(fr) ?? R.get(fold(or));
+      if (ml === undefined || mr === undefined || vi > 0) return null;
+      return keepCase(l, ml) + link + (link === '' ? mr : keepCase(rr, mr));
+    };
+    return { ...base, maxVars, each: maxVars > 1 && r.choice === 'each', fn: identity, join, joinFirst: first };
+  }
 
   if (r.kind === 'lex') {
     const fn = (w: string, o: string, vi: number) => {
@@ -212,6 +284,16 @@ export function compileRule(r: RuleDef, lexicon: Lexicon = EMPTY_LEXICON): Compi
 /** Toutes les formes distinctes qu'une règle peut donner pour un mot. */
 export function formsOf(rule: CompiledRule, w: string, orig: string): string[] {
   const out: string[] = [];
+  if (rule.join) {
+    // jonction : « celle ci » ou « celle-ci » se lit comme deux mots
+    const m = /^(\S+?)[\s\-‐'’]+(\S+)$/u.exec(w.trim());
+    if (!m) return [w];
+    for (let i = 0; i < rule.maxVars; i++) {
+      const f = rule.join(m[1], m[2], m[1], m[2], i) ?? w;
+      if (!out.includes(f)) out.push(f);
+    }
+    return out;
+  }
   for (let i = 0; i < rule.maxVars; i++) {
     const f = rule.fn(w, orig, i);
     if (!out.includes(f)) out.push(f);
