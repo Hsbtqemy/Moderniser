@@ -1,0 +1,71 @@
+# Moderniser — consignes pour Claude
+
+À lire avant de travailler sur ce dépôt ; à mettre à jour à chaque étape (section « État »).
+
+## Le projet
+
+Atelier web d'aide à la **modernisation de textes en français ancien**, pour des experts (édition savante).
+Il fait partie d'un projet plus large d'édition numérique (index, lexique, bibliographie, commentaires), mis en pause. Omeka S et Heurist sont écartés.
+
+- Dépôt : https://github.com/Hsbtqemy/Moderniser
+- Site : https://hsbtqemy.github.io/Moderniser/ (déployé à chaque push sur `main`, si les tests passent)
+- Cahier des charges : https://claude.ai/artifact/PvJb5HH8CDqa4hS2DnVvXp
+- Maquette : https://claude.ai/artifact/McLm8wPCSHkbZXdHzMgdmp
+- Licence : EUPL 1.2, © Hsbtqemy. Les données gardent leurs licences : lexique (MPL 2.0 / CC BY-SA 4.0), FreEM (CC BY 4.0).
+
+## Principes (ne pas transiger)
+
+- **Pas d'IA.** Règles, lexique et mesures seulement.
+- **L'expert valide tout.** Rien ne s'applique sans aperçu ni confirmation, et tout s'annule.
+- **L'original n'est jamais modifié.** La version modernisée est un nouveau document, modifiable à la main.
+- **Toutes les périodes du français**, de l'ancien français à aujourd'hui, pas seulement le XVIIe siècle.
+- Gagner du temps : appliquer par phrase, par paragraphe ou au texte entier, chaque changement restant vérifiable.
+- Une personne, un texte. Le travail se reprend.
+- Les règles s'écrivent **dans l'outil**. Le texte de l'utilisateur n'est pas communiqué ; pour les essais, prendre des textes libres (FreEM, XVe–XVIIIe siècles).
+- Pas de règle propre à un texte dans la configuration de base : le double « uu » est un exemple, c'est à l'utilisateur de le décider.
+
+## Interface
+
+- Style « l'usuel, soigné ». Ne pas multiplier les cadres ni les cartes.
+- **Pas de verbosité** : des textes courts, et une explication seulement là où elle sert.
+- Textes en français.
+
+## Technique
+
+- TypeScript, Vite, Svelte 5 (runes), Vitest, svelte-check.
+- `npm run dev` pour lancer l'atelier, `npm test` pour les tests, `npm run check` pour les types, `npm run build` pour le site statique.
+- Le moteur est dans `src/engine` et n'est pas réactif. Après chaque changement, `atelier.touch()` augmente `rev`.
+  - `rules.ts` : types de règles `sub`, `list`, `lex` et `join` (jonctions).
+  - `engine.ts` : décisions, aperçu, journal, état.
+  - `analyse.ts` : l'assistant.
+  - `lexicon.ts` : le lexique.
+- Interface dans `src/app`, entrées et sorties dans `src/io` (import Word, ODT, TEI et texte ; export TEI, Word et texte).
+- Volumétrie : environ 443 000 mots (FreEM complet). Chaque opération doit rester sous une demi-seconde.
+
+## Façon de travailler
+
+- Pousser directement sur `main`. Messages de commit en français.
+- Après chaque push, vérifier les deux workflows, « Tests » et « Site (GitHub Pages) ».
+- Avant de pousser : `npm run check` sans erreur, tous les tests au vert, et un essai dans le navigateur (Playwright) pour l'interface.
+- Ne pas lancer de scripts de dépôts tiers sans accord.
+- En conversation, ne pas écrire de balises HTML comme `<kbd>` (elles ne s'affichent pas) : écrire **Entrée**, **N**.
+
+## État (décembre 2026)
+
+Fait :
+- import et exports ;
+- règles, aperçu, journal, profils de règles ;
+- lexique Grammalecte, avec l'ordre de Lexique 3 ;
+- assistant « Analyser le texte », relançable ;
+- repérage dans l'aperçu, par le lexique : « abîme un mot connu » et « inconnu au bout » ;
+- **jonctions** : « celle ci » → « celle-ci », soudures, paires particulières.
+
+Suite prévue, dans l'ordre :
+1. **Jonctions d'après le lexique** : reprendre les formes à trait d'union, à apostrophe et soudées (peut-être, au-dessus, aujourd'hui, longtemps). Proposer ce que le texte contient, les cas ambigus au cas par cas (quelquefois / quelque fois). Ajouter une entrée dans l'assistant.
+2. **Table des formes établies** : équivalences validées, réutilisables d'un texte à l'autre, avec un contrôle de cohérence.
+3. **Grille de paradigme** pour les listes (genre, nombre, cas sujet et cas régime en ancien français), à partir des données morphologiques de Lexique 3.
+4. **Catalogue de l'assistant par période** : entrées du moyen français (-ault, -lx, ung, consonnes étymologiques), profils de départ, essais sur des textes médiévaux libres.
+
+Plus tard :
+- essai sur le vrai texte de l'utilisateur, fait par l'utilisateur ;
+- choix de l'hébergement définitif (Huma-Num ou GitHub Pages).
