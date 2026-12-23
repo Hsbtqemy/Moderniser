@@ -11,6 +11,7 @@
  * Une règle à variantes (« a → à / a ») propose plusieurs formes ; l'expert choisit.
  */
 
+import { gridWord, type GridDef } from './grid';
 import { EMPTY_LEXICON, fold, Lexicon } from './lexicon';
 
 export type RuleKind = 'sub' | 'list' | 'lex' | 'join';
@@ -41,6 +42,8 @@ export interface RuleDef {
   after?: Context;
   /** Liste « ancienne = moderne », une par ligne (type `list`) ; pour une jonction, « celle cy = celle-ci ». */
   list?: string;
+  /** Grille de paradigme dont la liste est tirée (saisie seulement : le moteur lit `list`). */
+  grid?: GridDef;
   /** Jonction : premiers mots et seconds mots (séparés par des espaces ou des virgules), et ce qui les lie. */
   left?: string;
   right?: string;
@@ -174,6 +177,7 @@ export function autoLabel(r: RuleDef): string {
     return n ? 'Jonctions (' + n + ')' : 'Nouvelle jonction';
   }
   const cs = r.cs === 'exact' ? ' · casse exacte' : '';
+  if (r.kind === 'list' && r.grid && gridWord(r.grid)) return 'Grille « ' + gridWord(r.grid) + ' » (' + parseList(r.list, r.cs === 'exact').size + ')' + cs;
   if (r.kind === 'list') return 'Liste de formes (' + parseList(r.list, r.cs === 'exact').size + ')' + cs;
   if (!r.from) return 'Nouvelle règle';
   let q = '';

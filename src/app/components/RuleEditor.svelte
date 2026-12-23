@@ -3,6 +3,7 @@
   import { autoLabel, joinWords, type Context, type Link, type Position, type RuleDef } from '../../engine';
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
+  import GridEditor from './GridEditor.svelte';
 
   const ed = $derived(a.edit!);
   const r = $derived(ed.r);
@@ -123,6 +124,10 @@
     a.openEdit(id);
   }
 
+  // Liste : saisie par lignes ou par grille. Une liste écrite à la main n'est jamais remplacée par une grille.
+  let asGrid = $state(untrack(() => !!r.grid));
+  const gridBlocked = $derived(!r.grid && !!(r.list ?? '').trim());
+
   let newExc = $state('');
   let newExA = $state('');
   let newExB = $state('');
@@ -150,6 +155,7 @@
     const o: string[] = [];
     if (r.kind === 'sub' && r.pos && r.pos !== 'any') o.push(POS.find((p) => p.v === r.pos)!.label.toLowerCase());
     if (r.kind === 'sub' && r.pos !== 'word' && ((r.before && r.before !== 'any') || (r.after && r.after !== 'any'))) o.push('entourage');
+    if (r.kind === 'list' && r.final === false) o.push('formes non définitives');
     if (r.kind !== 'lex' && r.kind !== 'join' && r.cs === 'exact') o.push('casse respectée');
     const nx = (r.exc ?? []).length;
     if (nx) o.push(nx + (nx > 1 ? ' exceptions' : ' exception'));
@@ -195,11 +201,16 @@
       <p class="note">Variantes séparées par « / » : à / a.</p>
       {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
     {:else if r.kind === 'list'}
+      {#if asGrid}
+        <GridEditor grid={r.grid} oninput={typing} onchange={flush} onlines={() => { flush(); asGrid = false; }} />
+      {:else}
       <label class="lab">Une forme par ligne : ancienne = moderne. Variantes séparées par « / ».
-        <textarea class="field field-serif" rows="5" value={r.list ?? ''} oninput={(e) => typing({ list: val(e) })} onchange={flush} placeholder="meſme = même"></textarea>
+        <textarea class="field field-serif" rows="5" value={r.list ?? ''} oninput={(e) => typing({ list: val(e), grid: undefined })} onchange={flush} placeholder="meſme = même"></textarea>
       </label>
+      {#if r.grid}<p class="note">Modifier ces lignes abandonne la grille. <button type="button" class="btn-link" onclick={() => { flush(); asGrid = true; }}>Revenir à la grille</button></p>
+      {:else if !gridBlocked}<button type="button" class="btn-link self" onclick={() => { flush(); asGrid = true; }}>Saisir par genre et nombre</button>{/if}
+      {/if}
       {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
-      <label class="chk"><input type="checkbox" checked={r.final !== false} onchange={(e) => set({ final: (e.target as HTMLInputElement).checked ? undefined : false })} /><span>Formes définitives : les règles placées après ne modifient plus les mots de cette liste.</span></label>
     {:else if r.kind === 'join'}
       <div class="two">
         <label class="lab">Premiers mots<input class="field field-serif" type="text" value={r.left ?? ''} oninput={(e) => typing({ left: val(e) })} onchange={flush} placeholder="celui celle ceux celles" /></label>
@@ -212,7 +223,7 @@
       </div>
       <p class="note">Accents ignorés pour reconnaître les mots ; la graphie écrite ici est retenue (la → là).</p>
       <label class="lab">Autres paires (facultatif)
-        <textarea class="field field-serif" rows="3" value={r.list ?? ''} oninput={(e) => typing({ list: val(e) })} onchange={flush} placeholder={'long temps = longtemps\nquoy que = quoique / quoi que'}></textarea>
+        <textarea class="field field-serif" rows="3" value={r.list ?? ''} oninput={(e) => typing({ list: val(e), grid: undefined })} onchange={flush} placeholder={'long temps = longtemps\nquoy que = quoique / quoi que'}></textarea>
       </label>
       {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
     {:else}
@@ -221,7 +232,7 @@
       <p class="note">{a.lexiconName ? 'Lexique : ' + a.lexiconName + ' (' + a.lexicon.size.toLocaleString('fr-FR') + ' formes).' : 'Aucun lexique chargé : voir l’onglet Profils, à gauche.'}</p>
     {/if}
 
-    {#if hasVariants}
+    {#if hasVariants && !(r.kind === 'list' && r.grid)}
       <div class="kicker">Plusieurs formes possibles</div>
       <div role="group" aria-label="Choix entre les variantes" class="segs">
         <button type="button" class="seg" aria-pressed={r.choice !== 'each'} onclick={() => set({ choice: undefined })}>Première par défaut</button>
@@ -231,16 +242,15 @@
 
   {/if}
 
-  <div class="kicker">Effet sur le texte</div>
+  <div class="kicker">Effet sur le texte{#if live?.items.length}<span class="n">{' · '}{live.items.length.toLocaleString('fr-FR')} occurrence{live.items.length > 1 ? 's' : ''}</span>{/if}</div>
   {#if !live || !live.items.length}
     <p class="note">Aucun mot touché pour l'instant.</p>
   {:else}
-    <p class="note"><strong>{live.items.length.toLocaleString('fr-FR')}</strong> changement(s), <strong>{groups.length.toLocaleString('fr-FR')}</strong> forme(s), surlignés dans le texte.</p>
     <div class="groups">
       {#each groups.slice(0, groupsShown) as g (g.orig + g.after)}
         <div class="grp">
           <span class="serif">{g.orig} → <strong>{g.after}</strong> <span class="n">×{g.n}</span></span>
-          {#if !locked && r.kind !== 'join'}<button type="button" class="btn-link" aria-label={'Exclure ' + g.orig} onclick={() => set({ exc: [...new Set([...(r.exc ?? []), g.orig])] })}>Exclure</button>{/if}
+          {#if !locked && r.kind !== 'join'}<button type="button" class="btn-link excl" aria-label={'Exclure ' + g.orig} onclick={() => set({ exc: [...new Set([...(r.exc ?? []), g.orig])] })}>Exclure</button>{/if}
         </div>
       {/each}
       {#if groups.length > groupsShown}<button type="button" class="btn-link" onclick={() => (groupsShown += 30)}>Voir plus de formes ({groups.length - groupsShown})</button>{/if}
@@ -285,6 +295,9 @@
         </label>
       </div>
     {/if}
+    {/if}
+    {#if r.kind === 'list'}
+      <label class="chk"><input type="checkbox" checked={r.final !== false} onchange={(e) => set({ final: (e.target as HTMLInputElement).checked ? undefined : false })} /><span>Formes définitives : les règles placées après ne modifient plus les mots de cette liste.</span></label>
     {/if}
     {#if r.kind !== 'lex' && r.kind !== 'join'}
       <div class="kicker">Majuscules et minuscules</div>
@@ -359,12 +372,12 @@
 
   {#if applied}<p class="note">Déjà appliquée à {applied.toLocaleString('fr-FR')} mot(s).</p>{/if}
   <div class="btns save">
-    {#if !locked}<button type="button" class="btn-primary" disabled={cantSave} onclick={save}>{ed.isNew ? 'Créer la règle' : 'Enregistrer'}</button>{/if}
+    {#if !locked}<button type="button" class="btn-primary" disabled={cantSave} title="Entrée" onclick={save}>{ed.isNew ? 'Créer la règle' : 'Enregistrer'}</button>{/if}
     {#if locked && !r.off}<button type="button" class="btn-primary" onclick={() => a.saveEdit()}>Voir l'aperçu</button>{/if}
     <button type="button" class="btn" onclick={() => a.closeEdit()}>{locked ? 'Fermer' : 'Annuler'}</button>
-    {#if !locked && (ed.isNew || !applied)}<button type="button" class="btn-ghost btn-danger" onclick={() => a.deleteEdit()}>Supprimer</button>{/if}
+    {#if !locked && !ed.isNew && !applied}<button type="button" class="btn-ghost btn-danger" onclick={() => a.deleteEdit()}>Supprimer</button>{/if}
   </div>
-  {#if !locked}<p class="note">Entrée enregistre. Rien ne s'applique avant l'aperçu.</p>{/if}
+  {#if ed.isNew}<p class="note">Rien ne s'applique avant l'aperçu.</p>{/if}
 </section>
 
 <style>
@@ -379,6 +392,11 @@
   .groups { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
   .grp { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line-2); font-size: 13px; }
   .grp .serif, .grp.serif { font-size: 16px; }
+  .self { align-self: flex-start; }
+  @media (hover: hover) {
+    .excl { opacity: 0; }
+    .grp:hover .excl, .excl:focus-visible { opacity: 1; }
+  }
   .n { font-family: var(--sans); font-size: 12px; color: var(--muted); }
   .muted { color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }

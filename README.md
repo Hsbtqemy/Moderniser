@@ -32,6 +32,7 @@ Le code est dans [`src/engine`](src/engine).
 |---|---|
 | `text.ts` | Découpage du texte en blocs (titre, paragraphe, citation, vers, note) et en mots ; empreinte du texte ; sections. |
 | `rules.ts` | Les règles écrites par l'expert : substitution de lettres (« ſ → s », « u → v entre voyelles »), liste de formes (« meſme = même »), accents d'après un lexique, jonctions de deux mots voisins (« celle ci » → « celle-ci », « long temps » → « longtemps »). Variantes (« a → à / a »), exceptions, position dans le mot, contexte, majuscules et minuscules indifférentes ou respectées. |
+| `grid.ts`, `paradigms.ts` | Grille de paradigme : tire une règle de liste des formes rangées par genre, nombre et cas. |
 | `lexicon.ts` | Lexique du français moderne : un mot qui existe n'est jamais modifié ; un mot qui ne diffère d'une forme moderne que par ses accents reçoit cette forme. |
 | `joins.ts` | Jonctions proposées d'après le lexique : formes composées (« au dessus » → « au-dessus ») et mots grammaticaux soudés (« lors que » → « lorsque »), parmi les paires présentes dans le texte. |
 | `forms.ts` | Table des formes établies : équivalences validées, fusion de deux tables, relevé et contrôle de cohérence du texte, règle tirée de la table. |
@@ -64,6 +65,7 @@ Le code est dans [`src/app`](src/app) (Svelte 5). `npm run dev` lance l'atelier 
   - *Relever dans le texte* : les équivalences du texte absentes de la table, à cocher. Celles que le lexique connaît le sont d'avance. Un mot s'ajoute aussi depuis sa fiche (« Établir »).
   - *La table* : recherche, ajout, retrait, import, téléchargement. « Proposer dans ce texte » en tire une règle de type liste, placée en tête et limitée aux mots du texte, puis ouvre son aperçu. Quand la table change, relancer « Proposer » met la règle à jour ; les mots déjà traités gardent leur forme. Chaque changement de la table s'annule, tant que la page reste ouverte.
 - **Éditeur de règle.** L'effet s'affiche dans le texte pendant la frappe ; une règle nouvelle se place avant la règle d'accents, qui doit passer en dernier ; une règle identique déjà écrite est signalée (« Existe déjà : règle 3 », qui l'ouvre) ; formes à exclure, exceptions, exemples et contre-exemples vérifiés, ordre d'application, et mots déjà traités dont la forme changerait. Les règles d'un profil partagé sont verrouillées : on les copie dans le texte pour les modifier, ou on les désactive pour ce texte.
+- **Grille de paradigme.** Une règle de type liste s'écrit en lignes ou en grille (« Saisir par genre et nombre ») : les formes anciennes, rangées par genre et par nombre, en face des formes modernes. « Remplir » donne les formes modernes d'un mot (Lexique 3) ; elles restent modifiables. « Cas sujet et régime » ajoute une colonne pour l'ancien français. Une forme ancienne qui a plusieurs équivalents (*grant* : *grand*, *grande* ; *bons* : *bon*, *bons*) se choisit à chaque occurrence. La grille produit une liste ordinaire, seule lue par le moteur ; modifier cette liste à la main abandonne la grille.
 - **Relecture et navigation.** Bloc relu (bouton « Relu ? » au survol du bloc, ou <kbd>R</kbd>) ou à revoir (s'il a changé depuis), filtre « non relus seulement », recherche (le s long est trouvé par « s »), proposition suivante et précédente.
 - **Clavier.** <kbd>J</kbd> / <kbd>K</kbd> proposition suivante / précédente, <kbd>A</kbd> appliquer ici, <kbd>1</kbd>–<kbd>9</kbd> choisir une variante, <kbd>R</kbd> marquer le bloc relu, <kbd>/</kbd> rechercher, <kbd>N</kbd> nouvelle règle, <kbd>Entrée</kbd> créer la règle (dans l'éditeur) ou appliquer l'aperçu ouvert (l'aperçu de la règle suivante s'ouvre alors).
 - **Enregistrement.** Le travail s'enregistre seul dans le navigateur et reprend à la prochaine ouverture ; « Enregistrer le projet » le télécharge dans un fichier. Le journal garde chaque opération et permet de l'annuler.
@@ -88,6 +90,12 @@ git clone --depth 1 https://github.com/LibreOffice/dictionaries /tmp/lodict
 
 ```bash
 python3 scripts/lexique/build.py --dic /tmp/lodict/fr_FR/fr --lexique chemin/vers/Lexique383.tsv --out public/lexique/fr-grammalecte.txt.gz
+```
+
+Les formes modernes de la grille de paradigme (`fr-paradigmes.txt.gz`, chargé seulement quand on remplit une grille) :
+
+```bash
+python3 scripts/lexique/paradigmes.py --lexique chemin/vers/Lexique383.tsv --out public/lexique/fr-paradigmes.txt.gz
 ```
 
 Lexique 3.83 se télécharge sur [lexique.org](https://www.lexique.org). Sources et licences : [`public/lexique/LISEZMOI.txt`](public/lexique/LISEZMOI.txt).
@@ -173,4 +181,5 @@ Code : © 2026 Hsbtqemy, sous licence **EUPL 1.2** (European Union Public Licenc
 Les données gardent leurs propres licences :
 
 - le lexique fourni ([`public/lexique/LISEZMOI.txt`](public/lexique/LISEZMOI.txt)) : formes issues de Grammalecte (MPL 2.0), ordre des variantes tiré des fréquences de Lexique 3 (CC BY-SA 4.0) ;
+- les formes modernes de la grille de paradigme (même fichier) : tirées de Lexique 3 (CC BY-SA 4.0) ;
 - l'extrait de FreEM Norm et l'exemple de l'atelier qui en est tiré : CC BY 4.0 (voir « Données de test »).

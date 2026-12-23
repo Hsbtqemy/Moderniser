@@ -26,3 +26,13 @@ Ordre des variantes
   https://www.lexique.org
   Licence : Creative Commons Attribution - Partage dans les mêmes conditions
   4.0 International (CC BY-SA 4.0).
+
+fr-paradigmes.txt.gz : formes modernes par genre et par nombre (adjectifs :
+masc. sing., masc. plur., fém. sing., fém. plur. ; noms : singulier,
+pluriel). Il préremplit la grille de paradigme.
+
+  Source : Lexique 3.83 (New, B., Pallier, C. et al.), https://www.lexique.org
+  Modifications : noms et adjectifs seulement, formes regroupées par lemme,
+  une seule forme gardée par case. Script : scripts/lexique/paradigmes.py.
+  Licence : Creative Commons Attribution - Partage dans les mêmes conditions
+  4.0 International (CC BY-SA 4.0).
