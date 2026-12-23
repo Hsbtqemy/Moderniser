@@ -3,6 +3,7 @@ export * from './lexicon';
 export * from './rules';
 export * from './grid';
 export * from './paradigms';
+export * from './near';
 export * from './engine';
 export * from './analyse';
 export * from './joins';
