@@ -14,7 +14,22 @@ import {
   isKnownWord,
   Lexicon,
   sectionRange,
+  addForms,
+  baseForm,
+  applyFormsMerge,
+  EMPTY_FORMS,
+  FORMS_PROFILE,
+  FORMS_RULE,
+  formKey,
+  formsRule,
+  keepCase,
+  sameForm,
+  textForms,
   type CandidateResult,
+  type FormEntry,
+  type FormsChoice,
+  type FormsMergePlan,
+  type FormsTable,
   type RuleDef,
   type Scope,
 } from '../engine';
@@ -44,6 +59,9 @@ export type SidePanel = null | { kind: 'open'; tab?: OpenTab } | { kind: 'export
 
 export const TEXT_PROFILE: ProfileInfo = { id: 'texte', nom: 'Ce texte' };
 
+/** La table des formes établies sert ici comme un profil d'une seule règle. */
+const FORMS_INFO: ProfileInfo = { id: FORMS_PROFILE, nom: 'Formes établies' };
+
 export const CATS = ['Lettres ramistes et s long', 'Abréviations', 'Accents', 'Graphie', 'Morphologie', 'Segmentation', 'Ponctuation', 'Majuscules'];
 
 export interface Preview {
@@ -63,6 +81,8 @@ export interface ManualPreview {
   text: string;
   words: number[];
   excluded: Set<number>;
+  /** Formes ramenées à une seule : la majuscule de chaque mot est gardée, une correction déjà faite est remplacée. */
+  unify?: boolean;
 }
 
 export interface Edit {
@@ -91,6 +111,7 @@ export type DeadEnd = { end: string; damage: boolean };
 
 const PROJECT_KEY = 'projet';
 const LEXICON_KEY = 'lexique';
+const FORMS_KEY = 'formes';
 
 /**
  * Place une règle nouvelle : avant la première règle d'accents active, sauf si c'en est une.
@@ -125,6 +146,8 @@ export class Atelier {
   previewAt = 0;
   /** Assistant « Analyser le texte » ouvert. */
   analyseOpen = $state(false);
+  /** Fenêtre « Formes établies » ouverte. */
+  formsOpen = $state(false);
   scope = $state<ScopeSel>('all');
   cur = $state(0);
   sel = $state<number | null>(null);
@@ -196,7 +219,7 @@ export class Atelier {
         m.set(it.w, c === null ? { after: it.before, title: 'À choisir : ' + it.forms.join(' / '), span: it.w2 } : { after: it.forms[c] ?? it.after, title: 'Aperçu : ' + it.before + ' → ' + (it.forms[c] ?? it.after), span: it.w2 });
       }
     } else if (pv?.kind === 'manual') {
-      for (const w of pv.words) if (!pv.excluded.has(w)) m.set(w, { after: pv.text, title: 'Aperçu : ' + this.engine!.form(w) + ' → ' + pv.text });
+      for (const w of pv.words) if (!pv.excluded.has(w)) m.set(w, { after: this.manualText(pv, w), title: 'Aperçu : ' + this.engine!.form(w) + ' → ' + this.manualText(pv, w) });
     } else if (this.edit && this.engine?.rule(this.edit.id)) {
       for (const it of this.liveEdit?.items ?? []) m.set(it.w, { after: it.forms.join(' / '), title: 'Règle en cours d’écriture : ' + it.before + ' → ' + it.forms.join(' / '), span: it.w2 });
     }
@@ -336,7 +359,7 @@ export class Atelier {
       }
       this.preview = { ...pv, result: e.candidates(pv.ruleId, this.toEngineScope(pv.scope)) };
     } else {
-      const words = pv.words.filter((w) => !e.manual(w) && e.form(w) !== pv.text);
+      const words = pv.words.filter((w) => (pv.unify || !e.manual(w)) && e.form(w) !== this.manualText(pv, w));
       this.preview = words.length ? { ...pv, words } : null;
     }
   }
@@ -373,6 +396,9 @@ export class Atelier {
 
   newProject(blocs: SourceBlock[], meta: TextMeta, rules: RuleDef[] = [], profils: ProfileInfo[] = [TEXT_PROFILE]) {
     const doc = docFromSource(blocs);
+    // la règle tirée de la table est propre au texte précédent
+    rules = rules.filter((r) => r.prof !== FORMS_PROFILE);
+    profils = profils.filter((p) => p.id !== FORMS_PROFILE);
     this.reset();
     this.blocs = blocs;
     this.meta = meta;
@@ -452,6 +478,7 @@ export class Atelier {
     this.side = null;
     this.notice = '';
     this.analyseOpen = false;
+    this.formsOpen = false;
   }
 
   projectData() {
@@ -488,6 +515,11 @@ export class Atelier {
       /* lexique personnel illisible : on prend celui qui est fourni */
     }
     if (!custom) void this.loadBundledLexicon();
+    try {
+      this.forms = addForms(EMPTY_FORMS, (await get<FormEntry[]>(FORMS_KEY)) ?? []);
+    } catch {
+      this.notice = 'La table des formes établies n’a pas pu être lue dans ce navigateur.';
+    }
     try {
       const raw = await get<string>(PROJECT_KEY);
       if (!raw) return false;
@@ -546,6 +578,133 @@ export class Atelier {
       /* rien à effacer */
     }
     await this.loadBundledLexicon();
+  }
+
+  // ------------------------------------------------------------ formes établies
+
+  /** Table des formes établies : gardée dans ce navigateur, commune à tous les textes. */
+  forms = $state.raw<FormsTable>(EMPTY_FORMS);
+  private formsPast = $state.raw<FormsTable[]>([]);
+  canUndoForms = $derived(this.formsPast.length > 0);
+
+  /** Remplace la table ; l'état précédent peut être repris. */
+  private setForms(t: FormsTable) {
+    this.formsPast = [...this.formsPast.slice(-49), this.forms];
+    this.forms = t;
+    this.saveForms();
+  }
+
+  private saveForms() {
+    // copie simple : le stockage du navigateur n'accepte pas tous les objets
+    put(FORMS_KEY, JSON.parse(JSON.stringify([...this.forms.values()]))).catch(() => {
+      this.notice = 'La table des formes établies n’a pas pu être enregistrée dans ce navigateur : téléchargez-la.';
+    });
+  }
+
+  undoForms() {
+    const prev = this.formsPast.at(-1);
+    if (!prev) return;
+    this.formsPast = this.formsPast.slice(0, -1);
+    this.forms = prev;
+    this.saveForms();
+  }
+
+  /** Ajoute des équivalences validées ; `here` : établies dans le texte ouvert, dont le titre est noté. */
+  establish(items: FormEntry[], here = true) {
+    const src = here && this.meta.title ? [this.meta.title] : undefined;
+    this.setForms(addForms(this.forms, items.map((x) => (src ? { ...x, src } : x))));
+  }
+
+  removeForms(old: string) {
+    const t = new Map(this.forms);
+    if (t.delete(old)) this.setForms(t);
+  }
+
+  mergeForms(plan: FormsMergePlan, choices: ReadonlyMap<string, FormsChoice>) {
+    this.setForms(applyFormsMerge(this.forms, plan, choices));
+  }
+
+  /** Formes modernes données dans le texte (mots traités, sans proposition en attente). */
+  textForms() {
+    return this.engine ? textForms(this.engine, this.forms, this.lexicon, FORMS_RULE) : [];
+  }
+
+  openForms() {
+    if (!this.engine || !this.leaveEdit()) return;
+    this.formsOpen = true;
+  }
+
+  /**
+   * Propose la table dans le texte ouvert : une liste de formes définitives, en tête des règles, dont
+   * l'aperçu s'ouvre. Si la table a changé depuis, les mots déjà traités gardent leur forme.
+   */
+  proposeForms() {
+    const e = this.engine;
+    if (!e || !this.leaveEdit()) return;
+    const rule = formsRule(this.forms, e.doc);
+    const cur = e.ruleDefs.find((r) => r.id === FORMS_RULE);
+    this.formsOpen = false;
+    let kept = 0;
+    if (cur && cur.list !== rule.list) {
+      const plan = planProfileUpdate(e, { format: 'moderniser/profil', version: 1, profil: FORMS_INFO, regles: [rule] });
+      applyProfileUpdate(e, plan);
+      kept = plan.frozen.length;
+      this.touch();
+    } else if (!cur && rule.list) {
+      e.setRules([rule, ...e.ruleDefs]);
+      this.profils = [FORMS_INFO, ...this.profils];
+      this.touch();
+    }
+    const n = rule.list ? e.candidates(FORMS_RULE, this.engineScope).items.length : 0;
+    this.leftTab = 'regles';
+    this.notice = [
+      n ? '' : rule.list ? 'Formes établies : rien à changer dans cette partie du texte.' : 'Aucune forme de la table dans ce texte.',
+      kept ? 'La table a changé : ' + kept + ' mot(s) déjà traité(s) gardent leur forme.' : '',
+    ].filter(Boolean).join(' ');
+    if (n) {
+      this.sel = null;
+      this.openPreview(FORMS_RULE);
+    }
+  }
+
+  /** Forme que l'aperçu d'une correction donne à un mot. */
+  manualText(pv: ManualPreview, w: number): string {
+    return pv.unify ? keepCase(this.engine!.orig(w), pv.text) : pv.text;
+  }
+
+  /** Aperçu : ramener à une seule forme les mots donnés. */
+  previewUnify(old: string, form: string, words: number[]) {
+    const e = this.engine;
+    if (!e || !this.leaveEdit()) return;
+    const pv: ManualPreview = { kind: 'manual', label: 'Unifier « ' + old + ' » → « ' + form + ' »', text: form, words: [], excluded: new Set(), unify: true };
+    pv.words = words.filter((w) => !sameForm(e.orig(w), form, e.form(w))).sort((x, y) => x - y);
+    if (!pv.words.length) return;
+    this.formsOpen = false;
+    this.sel = null;
+    this.sug = null;
+    this.side = null;
+    this.preview = pv;
+    this.previewAt = Date.now();
+    this.tab = 'apercu';
+    this.rightOpen = true;
+  }
+
+  /** Ce que la table dit d'un mot. */
+  formsFor(w: number): readonly string[] {
+    return (this.engine && this.forms.get(formKey(this.engine.orig(w)))?.forms) || [];
+  }
+
+  /** Le mot a-t-il une forme que la table admet ? */
+  isEstablished(w: number): boolean {
+    const e = this.engine;
+    return !!e && this.formsFor(w).some((f) => sameForm(e.orig(w), f, e.form(w)));
+  }
+
+  /** Ajoute à la table la forme donnée à ce mot. */
+  establishWord(w: number) {
+    const e = this.engine;
+    if (!e) return;
+    this.establish([{ old: e.orig(w), forms: [baseForm(e.orig(w), e.form(w), this.lexicon)] }]);
   }
 
   // ------------------------------------------------------------ profils
@@ -658,6 +817,8 @@ export class Atelier {
     if (c && c.result === pv.result && c.choices === pv.choices && c.lex === this.lexicon) return c.out;
     const lex = this.lexicon;
     const above = e.rules.slice(0, Math.max(0, e.rules.findIndex((r) => r.id === pv.ruleId))).filter((r) => !r.off);
+    // une liste de formes définitives fixe la forme : les règles placées après n'y touchent pas
+    const fixed = e.rule(pv.ruleId)?.final;
     const out = new Map<number, DeadEnd>();
     const memo = new Map<string, DeadEnd | null>();
     for (const it of pv.result.items) {
@@ -676,7 +837,7 @@ export class Atelier {
         let first = '';
         let ok = false;
         for (const f of forms) {
-          const t = e.tailForm(pv.ruleId, f, orig, pending);
+          const t = fixed ? f : e.tailForm(pv.ruleId, f, orig, pending);
           if (isKnownWord(lex, t)) {
             ok = true;
             break;
@@ -717,9 +878,9 @@ export class Atelier {
     } else {
       e.setManualMany(
         pv.words.filter((w) => !pv.excluded.has(w)),
-        pv.text,
+        (w) => this.manualText(pv, w),
         'manual',
-        'Correction manuelle étendue',
+        pv.unify ? pv.label : 'Correction manuelle étendue',
       );
     }
     this.preview = null;

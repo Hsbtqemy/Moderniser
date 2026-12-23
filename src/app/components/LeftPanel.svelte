@@ -1,6 +1,7 @@
 <script lang="ts">
   import { atelier as a, type LeftTab } from '../state.svelte';
   import { EXAMPLE_PROFILE } from '../sample';
+  import { FORMS_PROFILE } from '../../engine';
   import Icon from './Icon.svelte';
 
   const tabs: Array<{ id: LeftTab; label: string }> = [
@@ -11,6 +12,7 @@
 
   const shortProf = (id: string | undefined) => {
     if (!id || id === 'texte') return 'Ce texte';
+    if (id === FORMS_PROFILE) return 'Votre table';
     const n = a.profileName(id);
     return n.length > 24 ? n.slice(0, 23) + '…' : n;
   };
@@ -83,6 +85,7 @@
           <button type="button" class="btn" onclick={() => a.openEdit(null)}><Icon name="plus" size={14} />Nouvelle règle</button>
         </div>
         <button type="button" class="btn-link analyse" onclick={() => a.openAnalyse()}>Analyser le texte pour proposer des règles…</button>
+        <button type="button" class="btn-link analyse" onclick={() => a.openForms()}>Formes établies et cohérence…</button>
         {#if a.engine && nRules}
           <div class="occ">occurrences</div>
           <div class="rules">
@@ -138,7 +141,7 @@
     {:else}
       <section>
         <h2 class="h2">Profils</h2>
-        {#each a.profils as p (p.id)}
+        {#each a.profils.filter((p) => p.id !== FORMS_PROFILE) as p (p.id)}
           <div class="prow">
             <span><span class="pname">{p.nom}</span>{#if p.version}<span class="note"> · v{p.version}</span>{/if}</span>
             <span class="note">{profRules(p.id)} règle(s)</span>
@@ -151,6 +154,10 @@
           <button type="button" class="btn" onclick={loadExample}>Charger l'exemple</button>
           {#if err}<p class="note bad">{err}</p>{/if}
         {/if}
+      </section>
+      <section>
+        <h2 class="h2">Formes établies</h2>
+        <p class="note">{a.forms.size.toLocaleString('fr-FR')} forme(s), communes à tous vos textes. <button type="button" class="btn-link" onclick={() => a.openForms()}>Ouvrir la table…</button></p>
       </section>
       <section>
         <h2 class="h2">Lexique</h2>

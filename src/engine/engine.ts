@@ -678,6 +678,12 @@ export class Engine {
     return out;
   }
 
+  /** Une règle (hors jonctions, et hors `ignore`) changerait-elle encore les mots de ce groupe ? */
+  private hasProposition(formId: number, dec: ReadonlyMap<string, number> | undefined, sig: string, ignore?: string): boolean {
+    const before = this.compute(formId, dec, sig).w;
+    return this.compiled.some((r) => !r.off && !r.join && r.id !== ignore && !dec?.has(r.id) && this.compute(formId, dec, sig, new Map([[r.id, 0]])).w !== before);
+  }
+
   /** Mots qui ont au moins une proposition (dans l'ordre du texte). */
   wordsWithPropositions(scope: Scope = 'all'): number[] {
     const out: number[] = [];
@@ -686,16 +692,7 @@ export class Engine {
       const formId = this.doc.wordForm[w0];
       const dec = this.dec[w0];
       const sig = this.sig[w0];
-      const before = this.compute(formId, dec, sig).w;
-      let has = false;
-      for (const r of this.compiled) {
-        if (r.off || r.join || dec?.has(r.id)) continue;
-        if (this.compute(formId, dec, sig, new Map([[r.id, 0]])).w !== before) {
-          has = true;
-          break;
-        }
-      }
-      if (!has) continue;
+      if (!this.hasProposition(formId, dec, sig)) continue;
       for (const w of words) if (!this.manualMap.has(w) && this.inScope(scope, w)) out.push(w);
     }
     const seen = new Set(out);
@@ -830,10 +827,11 @@ export class Engine {
     return this.record({ type: 'manual', label: 'Correction manuelle', entries: [{ w, prevManual, manual }] });
   }
 
-  /** Même correction sur plusieurs mots, en une seule opération du journal. */
-  setManualMany(words: readonly number[], text: string, kind: ManualEntry['kind'] = 'manual', label = 'Correction manuelle'): Op {
+  /** Même correction sur plusieurs mots (ou une forme par mot), en une seule opération du journal. */
+  setManualMany(words: readonly number[], textOf: string | ((w: number) => string), kind: ManualEntry['kind'] = 'manual', label = 'Correction manuelle'): Op {
     const entries: OpEntry[] = [];
     for (const w of words) {
+      const text = typeof textOf === 'string' ? textOf : textOf(w);
       const prevManual = this.manualMap.get(w);
       if (prevManual && prevManual.text === text && prevManual.kind === kind) continue;
       const manual: ManualEntry = { text, kind };
@@ -874,6 +872,38 @@ export class Engine {
   /** Mots corrigés à la main (y compris variante retenue ou forme conservée). */
   manualWords(): number[] {
     return [...this.manualMap.keys()];
+  }
+
+  /**
+   * Formes tranchées par l'expert : mots corrigés à la main, et mots passés par les règles dont aucune ne
+   * propose plus de changement (`ignore` : règle dont on ne tient pas compte). Un mot laissé tel quel ne
+   * compte que si c'est un choix (correction à la main, variante). Les mots joints sont laissés de côté.
+   */
+  treatedForms(ignore?: string): Array<{ orig: string; form: string; words: number[]; manual: boolean }> {
+    const J = this.junctions();
+    const joined = (w: number) => J.left.has(w) || J.right.has(w);
+    const out: Array<{ orig: string; form: string; words: number[]; manual: boolean }> = [];
+    for (const words of this.groups().values()) {
+      const w0 = words[0];
+      const dec = this.dec[w0];
+      if (!dec?.size) continue;
+      const formId = this.doc.wordForm[w0];
+      const orig = this.doc.forms[formId];
+      const form = this.compute(formId, dec, this.sig[w0]).w;
+      if (form === orig && ![...dec.keys()].some((id) => (this.rule(id)?.maxVars ?? 1) > 1 && !this.rule(id)?.join)) continue;
+      if (this.hasProposition(formId, dec, this.sig[w0], ignore)) continue;
+      const free = words.filter((w) => !this.manualMap.has(w) && !joined(w));
+      if (free.length) out.push({ orig, form, words: free, manual: false });
+    }
+    const hand = new Map<string, { orig: string; form: string; words: number[]; manual: boolean }>();
+    for (const [w, m] of this.manualMap) {
+      if (joined(w)) continue;
+      const k = this.doc.wordForm[w] + '#' + m.text;
+      const g = hand.get(k);
+      if (g) g.words.push(w);
+      else hand.set(k, { orig: this.orig(w), form: m.text, words: [w], manual: true });
+    }
+    return [...out, ...hand.values()];
   }
 
   /** Mots qui portent au moins une décision ou une correction (leur forme dépend des règles retenues). */

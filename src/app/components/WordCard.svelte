@@ -40,6 +40,8 @@
       variants,
       nSame,
       changed: cur !== orig,
+      table: a.formsFor(w),
+      established: a.isEstablished(w),
     };
   });
 
@@ -139,7 +141,13 @@
     {#if pc.manual}<button type="button" class="btn-ghost" onclick={() => a.clearManual(w)}>Retirer la correction</button>{/if}
     {#if pc.nSame > 1}<button type="button" class="btn-ghost" onclick={same}>« {pc.orig} » ailleurs ({pc.nSame - 1})</button>{/if}
     <button type="button" class="btn-ghost" onclick={makeRule}>{pc.manual?.kind === 'manual' || (draft.trim() && draft.trim() !== pc.cur) ? 'En faire une règle' : 'Créer une règle depuis ce mot'}</button>
+    {#if (pc.changed || pc.manual) && !pc.established}<button type="button" class="btn-ghost" onclick={() => a.establishWord(w)}>Établir « {pc.cur} »</button>{/if}
   </div>
+  {#if pc.established}
+    <p class="muted small note">Forme établie dans votre table.</p>
+  {:else if pc.table.length}
+    <p class="muted small note">Votre table : <span class="serif">{pc.table.join(' / ')}</span></p>
+  {/if}
   {/if}
 </section>
 
