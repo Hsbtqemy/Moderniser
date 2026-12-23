@@ -39,6 +39,7 @@ Il fait partie d'un projet plus large d'édition numérique (index, lexique, bib
   - `engine.ts` : décisions, aperçu, journal, état.
   - `analyse.ts` : l'assistant.
   - `lexicon.ts` : le lexique.
+  - `joins.ts` : jonctions d'après le lexique (listes « sûres » et « à trancher »).
   - `forms.ts` : la table des formes établies, la cohérence, et la règle qu'on en tire.
 - Interface dans `src/app`, entrées et sorties dans `src/io` (import Word, ODT, TEI et texte ; export TEI, Word et texte).
 - Volumétrie : environ 443 000 mots (FreEM complet). Chaque opération doit rester sous une demi-seconde.
@@ -60,12 +61,12 @@ Fait :
 - assistant « Analyser le texte », relançable ;
 - repérage dans l'aperçu, par le lexique : « abîme un mot connu » et « inconnu au bout » ;
 - **jonctions** : « celle ci » → « celle-ci », soudures, paires particulières ;
+- **jonctions d'après le lexique** : étape de l'assistant, formes sûres et cas à trancher (deux mots seulement ; « vis à vis », « c'est à dire » restent à faire) ;
 - **table des formes établies** : gardée dans le navigateur, commune à tous les textes, importable et téléchargeable (`.tsv`) ; elle sert par une règle de type liste, placée en tête (profil `formes`), propre au texte ouvert ; contrôle de cohérence avec « Unifier… ».
 
 Suite prévue, dans l'ordre :
-1. **Jonctions d'après le lexique** : reprendre les formes à trait d'union, à apostrophe et soudées (peut-être, au-dessus, aujourd'hui, longtemps). Proposer ce que le texte contient, les cas ambigus au cas par cas (quelquefois / quelque fois). Ajouter une entrée dans l'assistant.
-2. **Grille de paradigme** pour les listes (genre, nombre, cas sujet et cas régime en ancien français), à partir des données morphologiques de Lexique 3.
-3. **Catalogue de l'assistant par période** : entrées du moyen français (-ault, -lx, ung, consonnes étymologiques), profils de départ, essais sur des textes médiévaux libres.
+1. **Grille de paradigme** pour les listes (genre, nombre, cas sujet et cas régime en ancien français), à partir des données morphologiques de Lexique 3.
+2. **Catalogue de l'assistant par période** : entrées du moyen français (-ault, -lx, ung, consonnes étymologiques), profils de départ, essais sur des textes médiévaux libres.
 
 Plus tard :
 - essai sur le vrai texte de l'utilisateur, fait par l'utilisateur ;

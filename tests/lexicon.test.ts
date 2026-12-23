@@ -46,8 +46,16 @@ describe('lexique fourni (Grammalecte)', () => {
     for (const w of ['être', 'même', 'déjà', 'œuvre', 'évêque', 'mangeassions', 'aimassent', 'voilà']) expect(lex.has(w), w).toBe(true);
   });
 
-  it('écarte noms propres, sigles, traits d’union et chiffres', () => {
-    for (const w of ['descartes', 'françois', 'peut-être', '1er', 'aujourd']) expect(lex.has(w), w).toBe(false);
+  it('écarte noms propres, sigles et chiffres', () => {
+    for (const w of ['descartes', 'françois', '1er', 'aujourd']) expect(lex.has(w), w).toBe(false);
+  });
+
+  it('formes composées : trait d’union, apostrophe', () => {
+    for (const w of ['peut-être', 'au-dessus', 'aujourd\'hui', 'vis-à-vis']) expect(lex.has(w), w).toBe(true);
+    expect(lex.compounds.get('peut etre')).toEqual(['peut-être']);
+    expect(lex.compounds.get('aujourd hui')).toEqual(["aujourd'hui"]);
+    // trois mots : hors des jonctions, qui en lient deux
+    expect([...lex.compounds.values()].flat()).not.toContain('vis-à-vis');
   });
 
   it('variantes rangées par fréquence (Lexique 3)', () => {
@@ -67,6 +75,6 @@ describe('lexique fourni (Grammalecte)', () => {
 
   it('clés : même calcul que le script de construction', () => {
     const keys = new Set(bundled().filter((l) => l && !l.startsWith('#')).map(lexKey));
-    expect(keys.size).toBe(415_096);
+    expect(keys.size).toBe(425_196);
   });
 });
