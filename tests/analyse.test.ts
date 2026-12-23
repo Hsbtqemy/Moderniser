@@ -68,7 +68,7 @@ describe('analyse du texte', () => {
     for (const w of uv.cex ?? []) expect(formsOf(c, w, w)).toEqual([w]);
   });
 
-  it('version à plusieurs règles : seules celles qui touchent le texte, chacune avec ses exceptions', () => {
+  it('version à plusieurs remplacements : une seule règle, avec ceux qui touchent le texte', () => {
     const s = none();
     s.chosen.set('s-long', 0);
     s.chosen.set('tilde', 0);
@@ -79,9 +79,10 @@ describe('analyse du texte', () => {
     const rules = rulesFor(an, s);
     expect(rules.filter((r) => r.cat === 'Abréviations').map((r) => r.from)).toEqual(['õ']);
     const oit = rules.find((r) => r.from === 'oit')!;
-    const ois = rules.find((r) => r.from === 'ois')!;
+    expect(oit.more).toEqual([{ from: 'ois', to: 'ais', pos: 'end' }]);
     expect(oit.exc).toEqual(['doit']);
-    expect(ois.exc).toBeUndefined();
+    const c = compileRule({ ...oit, id: 'o' });
+    expect(['faisoit', 'pensois', 'doit'].map((w) => c.fn(w, w, 0))).toEqual(['faisait', 'pensais', 'doit']);
   });
 
   it('esperluette proposée ; une seconde analyse ne recrée pas les règles déjà écrites', () => {
@@ -91,7 +92,7 @@ describe('analyse du texte', () => {
     const an1 = analyse(dd, lx, [], s);
     expect(ev(an1, 'amp').gains[0]).toMatchObject({ from: '&', to: 'et' });
     const first = rulesFor(an1, s).map((r, i) => ({ ...r, id: 'r' + i }));
-    expect(first.map((r) => r.from)).toEqual(['&', 'õ', 'oit', 'ois']);
+    expect(first.map((r) => r.from)).toEqual(['&', 'õ', 'oit']);
     const an2 = analyse(dd, lx, first, s);
     expect([...an2.present].sort()).toEqual(['amp', 'oi-ai', 'tilde']);
     expect(rulesFor(an2, s)).toEqual([]);

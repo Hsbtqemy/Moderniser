@@ -25,6 +25,15 @@ export interface RuleExample {
   b: string;
 }
 
+/** Un remplacement : ce qu'il cherche, ce qu'il met, et où. */
+export interface SubPart {
+  from?: string;
+  to?: string;
+  pos?: Position;
+  before?: Context;
+  after?: Context;
+}
+
 /** Règle telle que l'expert l'écrit (et telle qu'elle est enregistrée dans un profil). */
 export interface RuleDef {
   id: string;
@@ -40,6 +49,8 @@ export interface RuleDef {
   pos?: Position;
   before?: Context;
   after?: Context;
+  /** Autres remplacements de la même règle (type `sub`), appliqués à la suite du premier. */
+  more?: SubPart[];
   /** Liste « ancienne = moderne », une par ligne (type `list`) ; pour une jonction, « celle cy = celle-ci ». */
   list?: string;
   /** Grille de paradigme dont la liste est tirée (saisie seulement : le moteur lit `list`). */
@@ -189,20 +200,71 @@ export function autoLabel(r: RuleDef): string {
   const cs = r.cs === 'exact' ? ' · casse exacte' : '';
   if (r.kind === 'list' && r.grid && gridWord(r.grid)) return 'Grille « ' + gridWord(r.grid) + ' » (' + parseList(r.list, r.cs === 'exact').size + ')' + cs;
   if (r.kind === 'list') return 'Liste de formes (' + parseList(r.list, r.cs === 'exact').size + ')' + cs;
-  if (!r.from) return 'Nouvelle règle';
-  let q = '';
-  if (r.pos === 'word') q = ' (mot entier)';
-  else if (r.before === 'v' && r.after === 'v') q = ' entre voyelles';
-  else {
-    const parts: string[] = [];
-    if (r.pos === 'start') parts.push('en début de mot');
-    else if (r.pos === 'end') parts.push('en fin de mot');
-    if (r.before && r.before !== 'any') parts.push('après ' + (r.before === 'v' ? 'voyelle' : 'consonne'));
-    if (r.after && r.after !== 'any') parts.push('devant ' + (r.after === 'v' ? 'voyelle' : 'consonne'));
-    if (parts.length) q = ' ' + parts.join(', ');
+  const parts = subParts(r).filter((p) => p.from);
+  if (!parts.length) return 'Nouvelle règle';
+  // remplacements de même contexte réunis : « aige, aiges → age, ages en fin de mot »
+  const groups = new Map<string, SubPart[]>();
+  for (const p of parts) {
+    const q = contextLabel(p);
+    const g = groups.get(q);
+    if (g) g.push(p);
+    else groups.set(q, [p]);
   }
-  return r.from + ' → ' + (r.to || '∅') + q + cs;
+  const few = (xs: string[]) => (xs.length > 4 ? xs.slice(0, 4).join(', ') + '…' : xs.join(', '));
+  // « cueur, cuer → cœur » : un même résultat ne s'écrit qu'une fois
+  const results = (ps: SubPart[]) => {
+    const to = ps.map((p) => p.to || '∅');
+    return to.every((t) => t === to[0]) ? to[0] : few(to);
+  };
+  return [...groups].map(([q, ps]) => few(ps.map((p) => p.from!)) + ' → ' + results(ps) + q).join(' ; ') + cs;
 }
+
+/** Où porte un remplacement : « en fin de mot », « devant voyelle »… */
+function contextLabel(r: SubPart): string {
+  if (r.pos === 'word') return ' (mot entier)';
+  if (r.before === 'v' && r.after === 'v' && (r.pos ?? 'any') === 'any') return ' entre voyelles';
+  const parts: string[] = [];
+  if (r.pos === 'start') parts.push('en début de mot');
+  else if (r.pos === 'end') parts.push('en fin de mot');
+  if (r.before && r.before !== 'any') parts.push('après ' + (r.before === 'v' ? 'voyelle' : 'consonne'));
+  if (r.after && r.after !== 'any') parts.push('devant ' + (r.after === 'v' ? 'voyelle' : 'consonne'));
+  return parts.length ? ' ' + parts.join(', ') : '';
+}
+
+/** Remplacements d'une règle, dans l'ordre : le premier, puis ceux de `more`. */
+export function subParts(r: Pick<RuleDef, 'from' | 'to' | 'pos' | 'before' | 'after' | 'more'>): SubPart[] {
+  const { from, to, pos, before, after } = r;
+  return [{ from, to, pos, before, after }, ...(r.more ?? [])];
+}
+
+/** Deux remplacements identiques (avec « mot entier », l'entourage ne compte pas). */
+export const samePart = (a: SubPart, b: SubPart) =>
+  (a.from ?? '') === (b.from ?? '') &&
+  (a.to ?? '') === (b.to ?? '') &&
+  (a.pos ?? 'any') === (b.pos ?? 'any') &&
+  (a.pos === 'word' || ((a.before ?? 'any') === (b.before ?? 'any') && (a.after ?? 'any') === (b.after ?? 'any')));
+
+/** Remplacement prêt à servir ; null s'il est vide. */
+function compilePart(p: SubPart, exact: boolean): { re: RegExp; to: string[] } | null {
+  if (!p.from) return null;
+  let body = exact ? esc(p.from) : caseless(p.from);
+  if (p.pos === 'word') body = '^' + body + '$';
+  else {
+    body = ctxRe(p.before, 'b') + body + ctxRe(p.after, 'a');
+    if (p.pos === 'start') body = '^' + body;
+    if (p.pos === 'end') body = body + '$';
+  }
+  const vars = (p.to || '').split('/').map((x) => x.trim());
+  const filled = vars.filter(Boolean);
+  try {
+    return { re: new RegExp(body, 'gu'), to: vars.length > 1 && filled.length ? filled : [p.to ?? ''] };
+  } catch {
+    return null;
+  }
+}
+
+/** Au plus autant de formes proposées pour un mot par une règle à plusieurs remplacements. */
+const MAX_FORMS = 8;
 
 const identity = (w: string) => w;
 
@@ -276,29 +338,28 @@ export function compileRule(r: RuleDef, lexicon: Lexicon = EMPTY_LEXICON): Compi
     return { ...base, maxVars, each: maxVars > 1 && r.choice === 'each', final: r.final !== false, fn, matches };
   }
 
-  // substitution
-  if (!r.from) return { ...base, maxVars: 1, each: false, fn: identity };
-  const vars = (r.to || '').split('/').map((x) => x.trim());
-  const filled = vars.filter(Boolean);
-  const maxVars = Math.max(1, filled.length);
+  // substitution : les remplacements s'enchaînent dans l'ordre
   const exact = r.cs === 'exact';
-  let body = exact ? esc(r.from) : caseless(r.from);
-  if (r.pos === 'word') body = '^' + body + '$';
-  else {
-    body = ctxRe(r.before, 'b') + body + ctxRe(r.after, 'a');
-    if (r.pos === 'start') body = '^' + body;
-    if (r.pos === 'end') body = body + '$';
-  }
-  let re: RegExp | null;
-  try {
-    re = new RegExp(body, 'gu');
-  } catch {
-    re = null;
-  }
+  const parts = subParts(r).flatMap((p) => compilePart(p, exact) ?? []);
+  const product = parts.reduce((n, p) => n * p.to.length, 1);
+  const maxVars = parts.length > 1 ? Math.min(product, Math.max(MAX_FORMS, ...parts.map((p) => p.to.length))) : product;
   const fn = (w: string, o: string, vi: number) => {
-    if (!re || excluded(w, o)) return w;
-    const to = vars.length > 1 ? (filled[vi] ?? vars[0]) : (r.to ?? '');
-    return w.replace(re, (s) => (exact ? to : keepCase(s, to)));
+    if (excluded(w, o)) return w;
+    for (const { re, to } of parts) {
+      if (to.length === 1) {
+        w = w.replace(re, (s) => (exact ? to[0] : keepCase(s, to[0])));
+        continue;
+      }
+      // chaque remplacement à variantes qui touche le mot prend sa part du numéro de variante
+      let hit = false;
+      const t = parts.length > 1 ? to[vi % to.length] : (to[vi] ?? to[0]);
+      w = w.replace(re, (s) => {
+        hit = true;
+        return exact ? t : keepCase(s, t);
+      });
+      if (hit) vi = Math.floor(vi / to.length);
+    }
+    return w;
   };
   return { ...base, maxVars, each: maxVars > 1 && r.choice === 'each', fn };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Lexicon, compileRule, formsOf, keepCase, parseList, autoLabel } from '../src/engine';
+import { Lexicon, compileRule, formsOf, keepCase, parseList, autoLabel, type RuleDef } from '../src/engine';
 
 const run = (def: Parameters<typeof compileRule>[0], w: string, vi = 0, lex?: Lexicon) => compileRule(def, lex).fn(w, w, vi);
 
@@ -95,5 +95,30 @@ describe('s long et casse indifférente', () => {
   });
   it('contexte voyelle en majuscules', () => {
     expect(run({ id: 'a', kind: 'sub', from: 'u', to: 'v', before: 'v', after: 'v' }, 'AUOIR')).toBe('AVOIR');
+  });
+});
+
+describe('règle à plusieurs remplacements', () => {
+  const c = (r: Partial<RuleDef>) => compileRule({ id: 'x', kind: 'sub', ...r });
+
+  it('appliqués dans l’ordre, chacun avec son contexte ; exceptions communes', () => {
+    const r = c({ from: 'aige', to: 'age', pos: 'end', more: [{ from: 'aiges', to: 'ages', pos: 'end' }, { from: 'sç', to: 's' }], exc: ['neige', 'plaige'] });
+    expect(['couraige', 'Saiges', 'sçavoir', 'plaige', 'aigette'].map((w) => r.fn(w, w, 0))).toEqual(['courage', 'Sages', 'savoir', 'plaige', 'aigette']);
+    expect(r.maxVars).toBe(1);
+  });
+
+  it('variantes : chaque remplacement qui touche le mot a les siennes', () => {
+    const r = c({ from: 'ã', to: 'an / am', choice: 'each', more: [{ from: 'ẽ', to: 'en / em' }, { from: 'õ', to: 'on / om' }] });
+    expect(r.each).toBe(true);
+    expect(formsOf(r, 'dãs', 'dãs')).toEqual(['dans', 'dams']);
+    expect(formsOf(r, 'tõ', 'tõ')).toEqual(['ton', 'tom']);
+    expect(formsOf(r, 'cõtẽt', 'cõtẽt').sort()).toEqual(['comtemt', 'comtent', 'contemt', 'content']);
+    expect(formsOf(r, 'mot', 'mot')).toEqual(['mot']);
+  });
+
+  it('libellé : remplacements de même contexte réunis', () => {
+    expect(autoLabel({ id: 'x', kind: 'sub', from: 'aige', to: 'age', pos: 'end', more: [{ from: 'aiges', to: 'ages', pos: 'end' }] })).toBe('aige, aiges → age, ages en fin de mot');
+    expect(autoLabel({ id: 'x', kind: 'sub', from: 'bt', to: 't', more: [{ from: 'bs', to: 's', pos: 'end' }] })).toBe('bt → t ; bs → s en fin de mot');
+    expect(autoLabel({ id: 'x', kind: 'sub', from: 'cueur', to: 'cœur', more: [{ from: 'cuer', to: 'cœur' }] })).toBe('cueur, cuer → cœur');
   });
 });
