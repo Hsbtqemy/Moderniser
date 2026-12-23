@@ -9,6 +9,7 @@
   import Welcome from './app/components/Welcome.svelte';
   import Icon from './app/components/Icon.svelte';
   import AnalyseDialog from './app/components/AnalyseDialog.svelte';
+  import FormsDialog from './app/components/FormsDialog.svelte';
 
   let ready = $state(false);
 
@@ -25,7 +26,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (!a.engine || a.analyseOpen || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!a.engine || a.analyseOpen || a.formsOpen || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target as HTMLElement;
     const k = e.key;
     // Entrée dans l'aperçu (case à cocher comprise) : appliquer les changements retenus
@@ -92,6 +93,7 @@
   {/if}
 
   {#if a.analyseOpen && a.engine}<AnalyseDialog />{/if}
+  {#if a.formsOpen && a.engine}<FormsDialog />{/if}
 
   <div class="cols">
     {#if !ready}

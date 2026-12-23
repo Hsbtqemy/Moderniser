@@ -32,7 +32,7 @@
     const e = a.engine;
     if (!p || !e) return [];
     if (p.kind === 'rule') return p.result.items;
-    return p.words.map((w) => ({ w, before: e.form(w), forms: [p.text], each: false, deps: [], depForm: '' }));
+    return p.words.map((w) => ({ w, before: e.form(w), forms: [a.manualText(p, w)], each: false, deps: [], depForm: '' }));
   });
 
   const ctx = (w: number, w2?: number) => {
@@ -115,7 +115,7 @@
     <p class="note">Ce qui reste à moderniser : <button type="button" class="btn-link" onclick={() => a.openAnalyse()}>analyser le texte</button>.</p>
   {:else}
     <div class="label serif">{pv.label}</div>
-    <div class="note">{pv.kind === 'rule' ? a.scopeName(pv.scope) : 'Autres occurrences'} · {nSel.toLocaleString('fr-FR')} retenu{nSel > 1 ? 's' : ''} sur {rows.length.toLocaleString('fr-FR')}</div>
+    <div class="note">{pv.kind === 'rule' ? a.scopeName(pv.scope) : pv.unify ? 'Occurrences à unifier' : 'Autres occurrences'} · {nSel.toLocaleString('fr-FR')} retenu{nSel > 1 ? 's' : ''} sur {rows.length.toLocaleString('fr-FR')}</div>
     {#if depsAll.length}<div class="note warn">À appliquer d'abord, le résultat en dépend : {depsAll.join(', ')}.</div>{/if}
     {#if res?.waiting}<div class="note">+ {res.waiting.toLocaleString('fr-FR')} mot(s) après les règles du dessus.</div>{/if}
     {#if res?.fixed}<div class="note">{res.fixed.toLocaleString('fr-FR')} mot(s) fixé(s) par une liste plus haut : non touchés.</div>{/if}

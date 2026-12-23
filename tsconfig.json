@@ -20,6 +20,7 @@
   "include": [
     "src/**/*.ts",
     "src/**/*.svelte",
-    "tests/app.test.ts"
+    "tests/app.test.ts",
+    "tests/forms.test.ts"
   ]
 }

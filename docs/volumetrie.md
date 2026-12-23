@@ -55,6 +55,17 @@ Mesures dans Chromium (sans écran), sur le même corpus ouvert comme fichier te
 
 Tas JavaScript de la page : environ 105 Mo. Seuls les blocs visibles sont dans la page (liste virtuelle) ; le défilement reste immédiat.
 
+## Formes établies
+
+Même corpus, dans Chromium, après trois règles appliquées à tout le texte ; table de 1 464 formes :
+
+| Opération | Temps |
+|---|---|
+| Relevé des formes et contrôle de cohérence | 51 ms |
+| Proposer la table dans le texte (règle et aperçu) | 168 ms |
+| Mettre à jour la règle après un changement de la table | 406 ms |
+| Ouverture de la fenêtre | 0,25 s |
+
 ## Assistant « Analyser le texte »
 
 Même corpus (443 000 mots, 33 268 formes distinctes), dans Chromium :
