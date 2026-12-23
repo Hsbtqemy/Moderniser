@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Atelier } from '../src/app/state.svelte';
 import { EXAMPLE_PROFILE, sampleBlocks, SAMPLE_NAME } from '../src/app/sample';
 import { saveProfile } from '../src/io';
-import { Lexicon, ruleFromCorrection } from '../src/engine';
+import { gridRule, Lexicon, ruleFromCorrection, type GridDef } from '../src/engine';
 
 function fresh() {
   const a = new Atelier();
@@ -90,6 +90,21 @@ describe('atelier', () => {
     a.openPreview('ex-lex');
     a.skipPreview();
     expect(a.preview).toBeNull();
+  });
+
+  it('grille de paradigme : gardée à la réouverture et dans le profil, abandonnée si la liste est modifiée', () => {
+    const a = fresh();
+    const grid: GridDef = { kind: 'adj', rows: { fs: { old: 'bone', mod: 'bonne' } } };
+    a.openEdit(null, { kind: 'list' });
+    a.patchEdit(gridRule(grid));
+    const id = a.edit!.id;
+    a.saveEdit();
+    a.openEdit(id);
+    expect(a.edit!.r.grid).toEqual(grid);
+    const p = saveProfile(a.engine!, a.profils.find((x) => x.id === 'texte')!);
+    expect(p.regles.find((r) => r.id === id)!.grid).toEqual(grid);
+    a.patchEdit({ list: 'bone = bonne', grid: undefined });
+    expect('grid' in a.edit!.r).toBe(false);
   });
 
   it('Entrée : pas d’application d’un aperçu caché, tout juste ouvert, ou par touche tenue', () => {

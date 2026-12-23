@@ -36,6 +36,7 @@ Il fait partie d'un projet plus large d'édition numérique (index, lexique, bib
 - `npm run dev` pour lancer l'atelier, `npm test` pour les tests, `npm run check` pour les types, `npm run build` pour le site statique.
 - Le moteur est dans `src/engine` et n'est pas réactif. Après chaque changement, `atelier.touch()` augmente `rev`.
   - `rules.ts` : types de règles `sub`, `list`, `lex` et `join` (jonctions).
+  - `grid.ts` : la grille de paradigme, dont on tire une liste.
   - `engine.ts` : décisions, aperçu, journal, état.
   - `analyse.ts` : l'assistant.
   - `lexicon.ts` : le lexique.
@@ -62,11 +63,11 @@ Fait :
 - repérage dans l'aperçu, par le lexique : « abîme un mot connu » et « inconnu au bout » ;
 - **jonctions** : « celle ci » → « celle-ci », soudures, paires particulières ;
 - **jonctions d'après le lexique** : étape de l'assistant, formes sûres et cas à trancher (deux mots seulement ; « vis à vis », « c'est à dire » restent à faire) ;
-- **table des formes établies** : gardée dans le navigateur, commune à tous les textes, importable et téléchargeable (`.tsv`) ; elle sert par une règle de type liste, placée en tête (profil `formes`), propre au texte ouvert ; contrôle de cohérence avec « Unifier… ».
+- **table des formes établies** : gardée dans le navigateur, commune à tous les textes, importable et téléchargeable (`.tsv`) ; elle sert par une règle de type liste, placée en tête (profil `formes`), propre au texte ouvert ; contrôle de cohérence avec « Unifier… » ;
+- **grille de paradigme** : saisie d'une liste par genre et nombre, cas sujet et cas régime en option ; formes modernes préremplies par Lexique 3, qui ne dit rien des cas : les formes anciennes sont saisies par l'expert. Le moteur ne lit que la liste.
 
 Suite prévue, dans l'ordre :
-1. **Grille de paradigme** pour les listes (genre, nombre, cas sujet et cas régime en ancien français), à partir des données morphologiques de Lexique 3.
-2. **Catalogue de l'assistant par période** : entrées du moyen français (-ault, -lx, ung, consonnes étymologiques), profils de départ, essais sur des textes médiévaux libres.
+1. **Catalogue de l'assistant par période** : entrées du moyen français (-ault, -lx, ung, consonnes étymologiques), profils de départ, essais sur des textes médiévaux libres.
 
 Plus tard :
 - essai sur le vrai texte de l'utilisateur, fait par l'utilisateur ;

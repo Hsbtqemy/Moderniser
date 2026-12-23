@@ -3,6 +3,7 @@
   import { autoLabel, joinWords, type Context, type Link, type Position, type RuleDef } from '../../engine';
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
+  import GridEditor from './GridEditor.svelte';
 
   const ed = $derived(a.edit!);
   const r = $derived(ed.r);
@@ -123,6 +124,10 @@
     a.openEdit(id);
   }
 
+  // Liste : saisie par lignes ou par grille. Une liste écrite à la main n'est jamais remplacée par une grille.
+  let asGrid = $state(untrack(() => !!r.grid));
+  const gridBlocked = $derived(!r.grid && !!(r.list ?? '').trim());
+
   let newExc = $state('');
   let newExA = $state('');
   let newExB = $state('');
@@ -195,9 +200,18 @@
       <p class="note">Variantes séparées par « / » : à / a.</p>
       {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
     {:else if r.kind === 'list'}
+      <div role="group" aria-label="Saisie de la liste" class="segs">
+        <button type="button" class="seg" aria-pressed={!asGrid} onclick={() => { flush(); asGrid = false; }}>Lignes</button>
+        <button type="button" class="seg" aria-pressed={asGrid} disabled={gridBlocked && !asGrid} title={gridBlocked ? 'La liste contient déjà des lignes : créer une autre règle' : undefined} onclick={() => { flush(); asGrid = true; }}>Grille</button>
+      </div>
+      {#if asGrid}
+        <GridEditor grid={r.grid} oninput={typing} onchange={flush} />
+      {:else}
       <label class="lab">Une forme par ligne : ancienne = moderne. Variantes séparées par « / ».
-        <textarea class="field field-serif" rows="5" value={r.list ?? ''} oninput={(e) => typing({ list: val(e) })} onchange={flush} placeholder="meſme = même"></textarea>
+        <textarea class="field field-serif" rows="5" value={r.list ?? ''} oninput={(e) => typing({ list: val(e), grid: undefined })} onchange={flush} placeholder="meſme = même"></textarea>
       </label>
+      {#if r.grid}<p class="note">Liste tirée de la grille : la modifier ici abandonne la grille.</p>{/if}
+      {/if}
       {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
       <label class="chk"><input type="checkbox" checked={r.final !== false} onchange={(e) => set({ final: (e.target as HTMLInputElement).checked ? undefined : false })} /><span>Formes définitives : les règles placées après ne modifient plus les mots de cette liste.</span></label>
     {:else if r.kind === 'join'}
@@ -212,7 +226,7 @@
       </div>
       <p class="note">Accents ignorés pour reconnaître les mots ; la graphie écrite ici est retenue (la → là).</p>
       <label class="lab">Autres paires (facultatif)
-        <textarea class="field field-serif" rows="3" value={r.list ?? ''} oninput={(e) => typing({ list: val(e) })} onchange={flush} placeholder={'long temps = longtemps\nquoy que = quoique / quoi que'}></textarea>
+        <textarea class="field field-serif" rows="3" value={r.list ?? ''} oninput={(e) => typing({ list: val(e), grid: undefined })} onchange={flush} placeholder={'long temps = longtemps\nquoy que = quoique / quoi que'}></textarea>
       </label>
       {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
     {:else}
@@ -221,7 +235,9 @@
       <p class="note">{a.lexiconName ? 'Lexique : ' + a.lexiconName + ' (' + a.lexicon.size.toLocaleString('fr-FR') + ' formes).' : 'Aucun lexique chargé : voir l’onglet Profils, à gauche.'}</p>
     {/if}
 
-    {#if hasVariants}
+    {#if hasVariants && r.kind === 'list' && r.grid}
+      <p class="note">Formes ambiguës : à choisir à chaque fois.</p>
+    {:else if hasVariants}
       <div class="kicker">Plusieurs formes possibles</div>
       <div role="group" aria-label="Choix entre les variantes" class="segs">
         <button type="button" class="seg" aria-pressed={r.choice !== 'each'} onclick={() => set({ choice: undefined })}>Première par défaut</button>
