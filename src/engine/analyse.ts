@@ -24,12 +24,12 @@ import { OLD_CHARS, type Lexicon } from './lexicon';
 
 export type Step = 'car' | 'ramistes' | 'graphie' | 'accents' | 'jonctions';
 
-export const STEPS: Array<{ id: Step; title: string; intro: string }> = [
-  { id: 'car', title: 'Caractères', intro: 'Caractères anciens trouvés dans le texte.' },
-  { id: 'ramistes', title: 'Lettres u/v et i/j', intro: 'Avant la distinction moderne, u et v, i et j s’employaient l’un pour l’autre.' },
-  { id: 'graphie', title: 'Graphies', intro: 'Graphies anciennes fréquentes.' },
-  { id: 'accents', title: 'Accents', intro: 'Les accents d’après le lexique.' },
-  { id: 'jonctions', title: 'Jonctions', intro: 'Mots séparés dans le texte, liés aujourd’hui.' },
+export const STEPS: Array<{ id: Step; title: string }> = [
+  { id: 'car', title: 'Caractères' },
+  { id: 'ramistes', title: 'Lettres u/v et i/j' },
+  { id: 'graphie', title: 'Graphies' },
+  { id: 'accents', title: 'Accents' },
+  { id: 'jonctions', title: 'Jonctions' },
 ];
 
 type Spec = Omit<RuleDef, 'id' | 'prof'>;
@@ -38,7 +38,6 @@ export interface CatalogEntry {
   id: string;
   step: Step;
   title: string;
-  note?: string;
   /** Versions possibles : la première est la plus large ; chacune est une ou plusieurs règles. */
   versions: Array<{ label: string; rules: Spec[] }>;
 }
@@ -56,8 +55,7 @@ export const CATALOG: CatalogEntry[] = [
   {
     id: 'tilde',
     step: 'car',
-    title: 'Voyelles surmontées d’un tilde ou d’un trait (nasales abrégées)',
-    note: 'La lettre omise est n ou m (m devant p et b) : chaque mot attend votre choix. Seules les voyelles présentes dans le texte donnent une règle.',
+    title: 'Voyelles surmontées d’un tilde ou d’un trait',
     versions: [
       {
         label: 'ã õ ẽ ĩ ũ, ā ō ē ī ū → an/am, on/om…',
@@ -86,7 +84,6 @@ export const CATALOG: CatalogEntry[] = [
     id: 's-muet',
     step: 'graphie',
     title: 's muet devant consonne',
-    note: 'Le s disparaît ; l’accent (estre → être, escrit → écrit) vient ensuite de la règle d’accents.',
     versions: [
       { label: 'es devant consonne → e', rules: [R('Graphie', 'es', 'e', { after: 'c' })] },
       { label: 's après voyelle, devant consonne → supprimé', rules: [R('Graphie', 's', '', { before: 'v', after: 'c' })] },
@@ -103,7 +100,7 @@ export const CATALOG: CatalogEntry[] = [
   },
   { id: 'ict', step: 'graphie', title: 'c muet de -ict', versions: [{ label: 'ict → it', rules: [R('Graphie', 'ict', 'it')] }] },
   { id: 'sc', step: 'graphie', title: 'sç', versions: [{ label: 'sç → s', rules: [R('Graphie', 'sç', 's')] }] },
-  { id: 'z-end', step: 'graphie', title: 'z final', note: 'Les participes et pluriels en -ez (qualitez) deviennent -es, accentué ensuite.', versions: [{ label: 'z → s en fin de mot', rules: [R('Graphie', 'z', 's', { pos: 'end' })] }] },
+  { id: 'z-end', step: 'graphie', title: 'z final', versions: [{ label: 'z → s en fin de mot', rules: [R('Graphie', 'z', 's', { pos: 'end' })] }] },
   { id: 'accents', step: 'accents', title: 'Accents d’après le lexique', versions: [{ label: 'Accents du lexique, au choix mot par mot', rules: [{ kind: 'lex', cat: 'Accents', choice: 'each' }] }] },
 ];
 

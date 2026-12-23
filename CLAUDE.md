@@ -28,6 +28,7 @@ Il fait partie d'un projet plus large d'édition numérique (index, lexique, bib
 
 - Style « l'usuel, soigné ». Ne pas multiplier les cadres ni les cartes.
 - **Pas de verbosité** : des textes courts, et une explication seulement là où elle sert.
+- **L'assistant repère, il n'explique pas** : ni histoire de la langue, ni justification. Seulement ce qui aide à décider : comptages, exemples du texte, mots abîmés.
 - Textes en français.
 
 ## Technique
