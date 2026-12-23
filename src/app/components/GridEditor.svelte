@@ -3,7 +3,7 @@
   import { GRID_ROWS, gridRule, gridWord, type GridDef, type GridKey, type GridKind, type GridRow, type Paradigms, type RuleDef } from '../../engine';
   import { fetchParadigms } from '../paradigm-data';
 
-  let { grid, oninput, onchange }: { grid?: GridDef; oninput: (p: Partial<RuleDef>) => void; onchange: () => void } = $props();
+  let { grid, oninput, onchange, onlines }: { grid?: GridDef; oninput: (p: Partial<RuleDef>) => void; onchange: () => void; onlines: () => void } = $props();
 
   // copie de travail : la règle ne suit qu'après un court repos
   let g = $state.raw<GridDef>(untrack(() => grid ?? { kind: 'adj', rows: {} }));
@@ -11,7 +11,7 @@
   let msg = $state('');
   let busy = $state(false);
   const rows = $derived(GRID_ROWS[g.kind]);
-  const list = $derived(gridRule(g).list ?? '');
+  const started = $derived(rows.some(({ k }) => g.rows[k]?.old || g.rows[k]?.subj));
 
   function put(next: GridDef, now = false) {
     g = next;
@@ -61,11 +61,6 @@
 </form>
 {#if msg}<p class="note warn" role="status">{msg}</p>{/if}
 
-<div role="group" aria-label="Forme de la grille" class="segs">
-  <button type="button" class="seg" aria-pressed={g.kind === 'adj'} onclick={() => setKind('adj')}>Genre et nombre</button>
-  <button type="button" class="seg" aria-pressed={g.kind === 'nom'} onclick={() => setKind('nom')}>Nombre seul</button>
-</div>
-
 <table class="grid">
   <thead>
     <tr>
@@ -80,19 +75,17 @@
         <th scope="row">{label}</th>
         {#if g.cases}<td><input class="field field-serif" type="text" aria-label={label + ', cas sujet'} value={g.rows[k]?.subj ?? ''} oninput={(e) => cell(k, 'subj', e)} {onchange} /></td>{/if}
         <td><input class="field field-serif" type="text" aria-label={label + (g.cases ? ', cas régime' : ', formes anciennes')} value={g.rows[k]?.old ?? ''} oninput={(e) => cell(k, 'old', e)} {onchange} /></td>
-        <td><input class="field field-serif" type="text" aria-label={label + ', forme moderne'} value={g.rows[k]?.mod ?? ''} oninput={(e) => cell(k, 'mod', e)} {onchange} /></td>
+        <td><input class={['field field-serif mod', g.rows[k]?.mod && 'set']} type="text" aria-label={label + ', forme moderne'} value={g.rows[k]?.mod ?? ''} oninput={(e) => cell(k, 'mod', e)} {onchange} /></td>
       </tr>
     {/each}
   </tbody>
 </table>
-<p class="note">Plusieurs graphies par case, séparées par une espace.</p>
-<label class="chk"><input type="checkbox" checked={!!g.cases} onchange={(e) => put({ ...g, cases: (e.target as HTMLInputElement).checked || undefined }, true)} /><span>Distinguer cas sujet et cas régime</span></label>
-{#if list}
-  <details>
-    <summary class="note">Liste obtenue ({list.split('\n').length})</summary>
-    <pre class="serif">{list}</pre>
-  </details>
-{/if}
+{#if !started}<p class="note">Plusieurs graphies par case, séparées par une espace.</p>{/if}
+<div class="foot">
+  <label class="chk"><input type="checkbox" checked={!!g.cases} onchange={(e) => put({ ...g, cases: (e.target as HTMLInputElement).checked || undefined }, true)} /><span>Cas sujet et régime</span></label>
+  <button type="button" class="btn-link" onclick={() => setKind(g.kind === 'adj' ? 'nom' : 'adj')}>{g.kind === 'adj' ? 'Nombre seul' : 'Genre et nombre'}</button>
+  <button type="button" class="btn-link" onclick={onlines}>En lignes</button>
+</div>
 
 <style>
   .fill { display: flex; gap: 6px; }
@@ -101,8 +94,9 @@
   .grid td { padding: 2px; }
   .grid tr > :first-child { width: 72px; padding-left: 0; }
   .grid .field { padding: 0 6px; font-size: 16px; }
-  .chk { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--ink-2); }
-  .chk input { margin-top: 3px; accent-color: var(--blue); }
-  summary { cursor: pointer; }
-  pre { margin: 6px 0 0; font-size: 15px; white-space: pre-wrap; }
+  /* remplie : du texte, qui reste modifiable */
+  .grid .mod.set:not(:hover, :focus) { border-color: transparent; background: transparent; }
+  .foot { display: flex; align-items: center; gap: 12px; }
+  .chk { display: flex; gap: 8px; align-items: center; margin-right: auto; font-size: 13px; color: var(--ink-2); }
+  .chk input { accent-color: var(--blue); }
 </style>
