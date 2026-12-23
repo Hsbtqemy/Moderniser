@@ -102,7 +102,7 @@ export function readProfile(data: unknown): ProfileFile {
 }
 
 /** Champs qui changent ce que fait la règle ; les autres ne changent que sa description. */
-export const EFFECT_FIELDS: ReadonlyArray<keyof RuleDef> = ['kind', 'from', 'to', 'pos', 'before', 'after', 'list', 'left', 'right', 'link', 'exc', 'choice', 'final', 'cs'];
+export const EFFECT_FIELDS: ReadonlyArray<keyof RuleDef> = ['kind', 'from', 'to', 'pos', 'before', 'after', 'more', 'list', 'left', 'right', 'link', 'exc', 'choice', 'final', 'cs'];
 const DESC_FIELDS: ReadonlyArray<keyof RuleDef> = ['name', 'cat', 'ex', 'cex', 'grid'];
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);

@@ -19,7 +19,7 @@
  */
 
 import type { Doc } from './text';
-import { compileRule, formsOf, type CompiledRule, type RuleDef } from './rules';
+import { compileRule, formsOf, samePart, subParts, type CompiledRule, type RuleDef } from './rules';
 import { OLD_CHARS, type Lexicon } from './lexicon';
 
 export type Step = 'car' | 'ramistes' | 'graphie' | 'accents' | 'jonctions';
@@ -296,9 +296,6 @@ export interface Selection {
 
 const lower = (x: string) => x.normalize('NFC').toLowerCase();
 
-const sameSub = (a: RuleDef | Spec, b: Spec) =>
-  a.kind === b.kind && (a.kind === 'lex' || ((a.from ?? '') === (b.from ?? '') && (a.to ?? '') === (b.to ?? '') && (a.pos ?? 'any') === (b.pos ?? 'any') && (a.before ?? 'any') === (b.before ?? 'any') && (a.after ?? 'any') === (b.after ?? 'any')));
-
 interface Base {
   doc: Doc;
   lex: Lexicon;
@@ -427,6 +424,7 @@ export function analyse(
   let low: string[] | null = null;
 
   const present = new Set<string>();
+  const written = existing.filter((r) => !r.off && r.kind === 'sub').flatMap(subParts);
   const evals = new Map<string, Eval[]>();
   const step = (rules: CompiledRule[], s: string, orig: string): string => {
     for (const c of rules) {
@@ -496,7 +494,7 @@ export function analyse(
     }
     // règles déjà écrites : appliquées d'emblée (elles ne touchent alors plus rien) ; l'entrée est « déjà là »
     // si l'une de ses versions n'a plus rien à proposer que ces règles-là
-    const has = (sp: Spec) => existing.some((r) => !r.off && sameSub(r, sp));
+    const has = (sp: Spec) => (sp.kind === 'lex' ? existing.some((r) => !r.off && r.kind === 'lex') : written.some((p) => samePart(p, sp)));
     for (const [k, v] of entry.versions.entries()) ev[k].exists = v.rules.map(has);
     const isPresent =
       entry.step === 'accents'
@@ -589,7 +587,7 @@ export function defaultSelection(
 }
 
 /**
- * Règles à créer pour la sélection : une par règle de la version choisie, avec
+ * Règles à créer pour la sélection : une par proposition retenue, avec ses
  * exceptions, un exemple et un contre-exemple tirés du texte.
  */
 export function rulesFor(an: Analysis, sel: Selection, catalog: CatalogEntry[] = CATALOG): Spec[] {
@@ -599,22 +597,25 @@ export function rulesFor(an: Analysis, sel: Selection, catalog: CatalogEntry[] =
     if (vi === undefined || an.present.has(entry.id)) continue;
     const ev = an.evals.get(entry.id)?.[vi];
     const exc = [...(sel.exc.get(entry.id) ?? [])];
-    entry.versions[vi].rules.forEach((sp, k) => {
-      // une règle qui ne touche aucun mot du texte, ou qui est déjà écrite, n'est pas créée
-      if (ev && (!ev.perRule[k] || ev.exists[k])) return;
-      const r: Spec = { ...sp };
-      const c = compileRule({ ...sp, id: 'x' });
-      // exceptions : seulement les formes que cette règle-ci changerait
-      const mine = r.kind === 'sub' ? exc.filter((f) => formsOf(c, f, f).some((x) => x !== f)) : exc;
-      if (mine.length) r.exc = mine;
-      if (ev && r.kind === 'sub') {
-        const g = ev.gains.find((x) => formsOf(c, x.from, x.from).includes(x.to));
-        if (g && !(r.ex ?? []).some((e) => e.a === g.from)) r.ex = [...(r.ex ?? []), { a: g.from, b: g.to }].slice(-2);
-        const l = ev.losses.find((x) => mine.includes(x.from.toLowerCase()) && formsOf(c, x.from, x.from).some((f) => f !== x.from));
-        if (l) r.cex = [l.from];
-      }
-      out.push(r);
-    });
+    // une seule règle par proposition ; sans les remplacements qui ne touchent aucun mot du texte, ou déjà écrits
+    const specs = entry.versions[vi].rules.filter((_, k) => !ev || (ev.perRule[k] && !ev.exists[k]));
+    if (!specs.length) continue;
+    const r: Spec = { ...specs[0] };
+    if (specs.length > 1) r.more = specs.slice(1).map(({ from, to, pos, before, after }) => ({ from, to, ...(pos && { pos }), ...(before && { before }), ...(after && { after }) }));
+    if (specs.some((sp) => sp.choice === 'each')) r.choice = 'each';
+    const c = compileRule({ ...r, id: 'x' });
+    // exceptions : seulement les formes que la règle changerait
+    const mine = r.kind === 'sub' ? exc.filter((f) => formsOf(c, f, f).some((x) => x !== f)) : exc;
+    if (mine.length) r.exc = mine;
+    if (r.kind === 'sub') {
+      const ex = specs.flatMap((sp) => sp.ex ?? []);
+      const g = ev?.gains.find((x) => formsOf(c, x.from, x.from).includes(x.to));
+      if (g && !ex.some((e) => e.a === g.from)) ex.push({ a: g.from, b: g.to });
+      if (ex.length) r.ex = ex.slice(-2);
+      const l = ev?.losses.find((x) => mine.includes(x.from.toLowerCase()) && formsOf(c, x.from, x.from).some((f) => f !== x.from));
+      if (l) r.cex = [l.from];
+    }
+    out.push(r);
   }
   return out;
 }

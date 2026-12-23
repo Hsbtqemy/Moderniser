@@ -1,6 +1,6 @@
 <script lang="ts">
   import { atelier as a, CATS } from '../state.svelte';
-  import { autoLabel, joinWords, type Context, type Link, type Position, type RuleDef } from '../../engine';
+  import { autoLabel, joinWords, samePart, subParts, type Context, type Link, type Position, type RuleDef, type SubPart } from '../../engine';
   import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import GridEditor from './GridEditor.svelte';
@@ -34,9 +34,33 @@
   });
   let groupsShown = $state(12);
 
-  const hasVariants = $derived(r.kind === 'lex' || (r.kind === 'sub' && (r.to ?? '').includes('/')) || ((r.kind === 'list' || r.kind === 'join') && /=[^\n]*\//.test(r.list ?? '')));
+  // Règle à plusieurs remplacements : celui que montrent les champs
+  let picked = $state(0);
+  const parts = $derived(subParts(r));
+  const pi = $derived(Math.min(picked, parts.length - 1));
+  const part = $derived(parts[pi]);
+  const partLabel = (p: SubPart) => (p.from ? autoLabel({ id: '', kind: 'sub', ...p }) : '…');
+  /** Modification de la règle qui change le remplacement montré. */
+  const inPart = (patch: Partial<SubPart>): Partial<RuleDef> => (pi === 0 ? patch : { more: (pending.more ?? r.more ?? []).map((p, i) => (i === pi - 1 ? { ...p, ...patch } : p)) });
+  function pick(i: number) {
+    flush();
+    picked = i;
+  }
+  function addPart() {
+    flush();
+    picked = parts.length;
+    set({ more: [...(r.more ?? []), { from: '', to: '' }] });
+  }
+  function removePart(i: number) {
+    flush();
+    const [first, ...more] = subParts(r).filter((_, j) => j !== i);
+    if (picked >= i) picked = Math.max(0, picked - 1);
+    set({ ...first, more: more.length ? more : undefined });
+  }
+
+  const hasVariants = $derived(r.kind === 'lex' || (r.kind === 'sub' && parts.some((p) => (p.to ?? '').includes('/'))) || ((r.kind === 'list' || r.kind === 'join') && /=[^\n]*\//.test(r.list ?? '')));
   const cantSave = $derived(
-    r.kind === 'sub' ? !r.from : r.kind === 'list' ? !(r.list ?? '').includes('=') : r.kind === 'join' ? !(r.left?.trim() && r.right?.trim()) && !(r.list ?? '').includes('=') : false,
+    r.kind === 'sub' ? !parts.every((p) => p.from) : r.kind === 'list' ? !(r.list ?? '').includes('=') : r.kind === 'join' ? !(r.left?.trim() && r.right?.trim()) && !(r.list ?? '').includes('=') : false,
   );
   const LINKS: Array<{ v: Link; label: string }> = [
     { v: 'hyphen', label: 'Trait d’union' },
@@ -101,14 +125,9 @@
       return (!!ws(y.left) || !!listKey(y.list)) && ws(x.left) === ws(y.left) && ws(x.right) === ws(y.right) && (x.link ?? 'hyphen') === (y.link ?? 'hyphen') && listKey(x.list) === listKey(y.list);
     }
     if (y.kind === 'list') return !!listKey(y.list) && listKey(x.list) === listKey(y.list) && (x.cs === 'exact') === (y.cs === 'exact');
-    return (
-      !!y.from &&
-      x.from === y.from &&
-      (x.to ?? '') === (y.to ?? '') &&
-      (x.pos ?? 'any') === (y.pos ?? 'any') &&
-      (x.pos === 'word' || ((x.before ?? 'any') === (y.before ?? 'any') && (x.after ?? 'any') === (y.after ?? 'any'))) &&
-      (x.cs === 'exact') === (y.cs === 'exact')
-    );
+    const px = subParts(x);
+    const py = subParts(y);
+    return !!y.from && px.length === py.length && px.every((p, i) => samePart(p, py[i])) && (x.cs === 'exact') === (y.cs === 'exact');
   };
   const dup = $derived.by(() => {
     void a.rev;
@@ -153,8 +172,8 @@
   // Options repliées : seules celles qui sont réglées sont nommées dans le titre
   const optSummary = $derived.by(() => {
     const o: string[] = [];
-    if (r.kind === 'sub' && r.pos && r.pos !== 'any') o.push(POS.find((p) => p.v === r.pos)!.label.toLowerCase());
-    if (r.kind === 'sub' && r.pos !== 'word' && ((r.before && r.before !== 'any') || (r.after && r.after !== 'any'))) o.push('entourage');
+    if (r.kind === 'sub' && !r.more && r.pos && r.pos !== 'any') o.push(POS.find((p) => p.v === r.pos)!.label.toLowerCase());
+    if (r.kind === 'sub' && !r.more && r.pos !== 'word' && ((r.before && r.before !== 'any') || (r.after && r.after !== 'any'))) o.push('entourage');
     if (r.kind === 'list' && r.final === false) o.push('formes non définitives');
     if (r.kind !== 'lex' && r.kind !== 'join' && r.cs === 'exact') o.push('casse respectée');
     const nx = (r.exc ?? []).length;
@@ -194,11 +213,22 @@
     </div>
 
     {#if r.kind === 'sub'}
+      {#if parts.length > 1}
+        <div role="group" aria-label="Remplacements de la règle" class="parts">
+          {#each parts as p, i (i)}
+            <div class={['part', { on: i === pi }]}>
+              <button type="button" class="pl serif" aria-pressed={i === pi} onclick={() => pick(i)}>{partLabel(p)}</button>
+              <button type="button" class="x" aria-label={'Retirer ' + partLabel(p)} onclick={() => removePart(i)}><Icon name="close" size={12} /></button>
+            </div>
+          {/each}
+        </div>
+      {/if}
       <div class="two">
-        <label class="lab">Remplacer<input class="field field-serif" type="text" value={r.from ?? ''} oninput={(e) => typing({ from: val(e) })} onchange={flush} placeholder="ſ" /></label>
-        <label class="lab">par<input class="field field-serif" type="text" value={r.to ?? ''} oninput={(e) => typing({ to: val(e) })} onchange={flush} placeholder="s" /></label>
+        <label class="lab">Remplacer<input class="field field-serif" type="text" value={part.from ?? ''} oninput={(e) => typing(inPart({ from: val(e) }))} onchange={flush} placeholder="ſ" /></label>
+        <label class="lab">par<input class="field field-serif" type="text" value={part.to ?? ''} oninput={(e) => typing(inPart({ to: val(e) }))} onchange={flush} placeholder="s" /></label>
       </div>
       <p class="note">Variantes séparées par « / » : à / a.</p>
+      <button type="button" class="btn-link self" onclick={addPart}>Ajouter un remplacement</button>
       {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
     {:else if r.kind === 'list'}
       {#if asGrid}
@@ -273,23 +303,23 @@
     <div class="optbody">
     {#if !locked}
     {#if r.kind === 'sub'}
-    <div class="kicker">Position dans le mot</div>
+    <div class="kicker">Position dans le mot{#if parts.length > 1}<span class="n">{' · '}{partLabel(part)}</span>{/if}</div>
     <div role="group" aria-label="Position dans le mot" class="segs">
       {#each POS as o (o.v)}
-        <button type="button" class="seg" aria-pressed={(r.pos ?? 'any') === o.v} onclick={() => set({ pos: o.v })}>{o.label}</button>
+        <button type="button" class="seg" aria-pressed={(part.pos ?? 'any') === o.v} onclick={() => set(inPart({ pos: o.v }))}>{o.label}</button>
       {/each}
     </div>
-    {#if r.pos === 'word'}
+    {#if part.pos === 'word'}
       <p class="note">Le mot entier est remplacé : l'entourage ne compte pas.</p>
     {:else}
       <div class="two">
         <label class="lab">Précédé de
-          <select class="field" value={r.before ?? 'any'} onchange={(e) => set({ before: val(e) as Context })}>
+          <select class="field" value={part.before ?? 'any'} onchange={(e) => set(inPart({ before: val(e) as Context }))}>
             <option value="any">Peu importe</option><option value="v">Une voyelle</option><option value="c">Une consonne</option>
           </select>
         </label>
         <label class="lab">Suivi de
-          <select class="field" value={r.after ?? 'any'} onchange={(e) => set({ after: val(e) as Context })}>
+          <select class="field" value={part.after ?? 'any'} onchange={(e) => set(inPart({ after: val(e) as Context }))}>
             <option value="any">Peu importe</option><option value="v">Une voyelle</option><option value="c">Une consonne</option>
           </select>
         </label>
@@ -399,6 +429,11 @@
   }
   .n { font-family: var(--sans); font-size: 12px; color: var(--muted); }
   .muted { color: var(--muted); }
+  .parts { display: flex; flex-direction: column; }
+  .part { display: flex; align-items: center; gap: 4px; border-left: 2px solid transparent; }
+  .part.on { border-left-color: var(--blue); }
+  .pl { flex: 1; min-width: 0; padding: 3px 8px; border: 0; background: transparent; color: var(--ink-2); font-size: 15px; text-align: left; }
+  .part.on .pl { color: var(--ink); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border: 1px solid var(--line); border-radius: 12px; font-size: 15px; }
   .x { border: 0; background: transparent; color: var(--muted); padding: 2px; display: inline-flex; border-radius: 4px; }
