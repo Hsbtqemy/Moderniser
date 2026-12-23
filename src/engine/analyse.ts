@@ -38,8 +38,10 @@ export interface CatalogEntry {
   id: string;
   step: Step;
   title: string;
-  /** Versions possibles : la première est la plus large ; chacune est une ou plusieurs règles. */
+  /** Versions possibles ; chacune est une ou plusieurs règles. */
   versions: Array<{ label: string; rules: Spec[] }>;
+  /** Le lexique n'y suffit pas (« deus → dus » pour « deux ») : jamais retenue d'office. */
+  ask?: boolean;
 }
 
 const R = (cat: string, from: string, to: string, more: Partial<Spec> = {}): Spec => ({ kind: 'sub', cat, from, to, ...more });
@@ -51,7 +53,27 @@ export const CATALOG: CatalogEntry[] = [
   { id: 'st-lig', step: 'car', title: 'Ligature ſt', versions: [{ label: 'ﬅ → st', rules: [R(LR, 'ﬅ', 'st')] }] },
   { id: 'lig-f', step: 'car', title: 'Ligatures typographiques', versions: [{ label: 'ﬁ ﬂ ﬀ → fi fl ff', rules: [R('Graphie', 'ﬁ', 'fi'), R('Graphie', 'ﬂ', 'fl'), R('Graphie', 'ﬀ', 'ff')] }] },
   { id: 'r-rot', step: 'car', title: 'r rond', versions: [{ label: 'ꝛ → r', rules: [R('Graphie', 'ꝛ', 'r')] }] },
-  { id: 'amp', step: 'car', title: 'Esperluette', versions: [{ label: '& → et (mot seul)', rules: [R('Abréviations', '&', 'et', { pos: 'word' })] }] },
+  { id: 'amp', step: 'car', title: 'Esperluette', versions: [{ label: '&, &c → et, etc (mot seul)', rules: [R('Abréviations', '&', 'et', { pos: 'word' }), R('Abréviations', '&c', 'etc', { pos: 'word' })] }] },
+  { id: 'tiron', step: 'car', title: 'Et tironien', versions: [{ label: '⁊, ⁊c → et, etc (mot seul)', rules: [R('Abréviations', '⁊', 'et', { pos: 'word' }), R('Abréviations', '⁊c', 'etc', { pos: 'word' })] }] },
+  {
+    id: 'abrev',
+    step: 'car',
+    title: 'Lettres abrégées',
+    versions: [
+      {
+        label: 'ꝑ ꝓ p̃ ꝯ ꝰ q̃ qͥ → par/per, pro, pre, con/com, us, que, qui',
+        rules: [
+          R('Abréviations', 'ꝑ', 'par / per', { choice: 'each' }),
+          R('Abréviations', 'ꝓ', 'pro'),
+          R('Abréviations', 'p̃', 'pre'),
+          R('Abréviations', 'ꝯ', 'con / com', { choice: 'each' }),
+          R('Abréviations', 'ꝰ', 'us'),
+          R('Abréviations', 'q̃', 'que'),
+          R('Abréviations', 'qͥ', 'qui'),
+        ],
+      },
+    ],
+  },
   {
     id: 'tilde',
     step: 'car',
@@ -67,7 +89,17 @@ export const CATALOG: CatalogEntry[] = [
       },
     ],
   },
+  { id: 'uu', step: 'ramistes', title: 'uu entre deux voyelles', versions: [{ label: 'uu → uv entre voyelles', rules: [R(LR, 'uu', 'uv', { before: 'v', after: 'v', ex: [{ a: 'trouuer', b: 'trouver' }] })] }] },
   { id: 'uv-mid', step: 'ramistes', title: 'u entre deux voyelles', versions: [{ label: 'u → v entre voyelles', rules: [R(LR, 'u', 'v', { before: 'v', after: 'v', ex: [{ a: 'auoir', b: 'avoir' }] })] }] },
+  {
+    id: 'uv-r',
+    step: 'ramistes',
+    title: 'u devant r',
+    versions: [
+      { label: 'iur → ivr devant voyelle', rules: [R(LR, 'iur', 'ivr', { after: 'v' })] },
+      { label: 'ur → vr entre voyelles', rules: [R(LR, 'ur', 'vr', { before: 'v', after: 'v' })] },
+    ],
+  },
   {
     id: 'vu-start',
     step: 'ramistes',
@@ -79,7 +111,20 @@ export const CATALOG: CatalogEntry[] = [
   },
   { id: 'uv-start', step: 'ramistes', title: 'u en début de mot devant voyelle', versions: [{ label: 'u → v en début de mot, devant voyelle', rules: [R(LR, 'u', 'v', { pos: 'start', after: 'v' })] }] },
   { id: 'ij-start', step: 'ramistes', title: 'i en début de mot devant voyelle', versions: [{ label: 'i → j en début de mot, devant voyelle', rules: [R(LR, 'i', 'j', { pos: 'start', after: 'v', ex: [{ a: 'iamais', b: 'jamais' }] })] }] },
-  { id: 'y-end', step: 'graphie', title: 'y final', versions: [{ label: 'y → i en fin de mot', rules: [R('Graphie', 'y', 'i', { pos: 'end' })] }] },
+  { id: 'ij-mid', step: 'ramistes', title: 'i entre deux voyelles', versions: [{ label: 'i → j entre voyelles', rules: [R(LR, 'i', 'j', { before: 'v', after: 'v' })] }] },
+  { id: 'ij-cons', step: 'ramistes', title: 'i après consonne', versions: [{ label: 'niu, diu, dio, obi, ubi → nju, dju, djo, obj, ubj', rules: [R(LR, 'niu', 'nju'), R(LR, 'diu', 'dju'), R(LR, 'dio', 'djo'), R(LR, 'obi', 'obj', { after: 'v' }), R(LR, 'ubi', 'ubj', { after: 'v' })] }] },
+  {
+    id: 'y-end',
+    step: 'graphie',
+    title: 'y',
+    versions: [
+      { label: 'y → i en fin de mot', rules: [R('Graphie', 'y', 'i', { pos: 'end' })] },
+      { label: 'y → i en fin de mot, en début de mot et après voyelle devant consonne', rules: [R('Graphie', 'y', 'i', { pos: 'end' }), R('Graphie', 'y', 'i', { pos: 'start', after: 'c' }), R('Graphie', 'y', 'i', { before: 'v', after: 'c' })] },
+      { label: 'y → i partout', rules: [R('Graphie', 'y', 'i')] },
+    ],
+  },
+  // après l'y : « luy » est devenu « lui », que le lexique protège
+  { id: 'uv-cons', step: 'ramistes', title: 'u après consonne', versions: [{ label: 'nu, ru, lu, du → nv, rv, lv, dv devant voyelle', rules: [...'nrld'].map((c) => R(LR, c + 'u', c + 'v', { after: 'v' })) }] },
   {
     id: 's-muet',
     step: 'graphie',
@@ -98,9 +143,87 @@ export const CATALOG: CatalogEntry[] = [
       { label: 'oi → ai partout', rules: [R('Graphie', 'oi', 'ai')] },
     ],
   },
-  { id: 'ict', step: 'graphie', title: 'c muet de -ict', versions: [{ label: 'ict → it', rules: [R('Graphie', 'ict', 'it')] }] },
-  { id: 'sc', step: 'graphie', title: 'sç', versions: [{ label: 'sç → s', rules: [R('Graphie', 'sç', 's')] }] },
-  { id: 'z-end', step: 'graphie', title: 'z final', versions: [{ label: 'z → s en fin de mot', rules: [R('Graphie', 'z', 's', { pos: 'end' })] }] },
+  {
+    id: 'ict',
+    step: 'graphie',
+    title: 'c muet devant t',
+    versions: [
+      { label: 'ict → it', rules: [R('Graphie', 'ict', 'it')] },
+      { label: 'ict, nct → it, nt ; ct, cts → t, ts en fin de mot', rules: [R('Graphie', 'ict', 'it'), R('Graphie', 'nct', 'nt'), R('Graphie', 'ct', 't', { pos: 'end' }), R('Graphie', 'cts', 'ts', { pos: 'end' })] },
+      { label: 'ct → t partout', rules: [R('Graphie', 'ct', 't')] },
+    ],
+  },
+  {
+    id: 'l-muet',
+    step: 'graphie',
+    title: 'l muet devant consonne',
+    versions: [
+      { label: 'aul, eul → au, eu devant consonne', rules: [R('Graphie', 'aul', 'au', { after: 'c' }), R('Graphie', 'eul', 'eu', { after: 'c' })] },
+      { label: 'aul, eul, oul → au, eu, ou devant consonne', rules: [R('Graphie', 'aul', 'au', { after: 'c' }), R('Graphie', 'eul', 'eu', { after: 'c' }), R('Graphie', 'oul', 'ou', { after: 'c' })] },
+    ],
+  },
+  {
+    id: 'bp-muet',
+    step: 'graphie',
+    title: 'b et p muets',
+    versions: [
+      {
+        label: 'bt, bv, pv, cript → t, v, v, crit ; bs, bz → s en fin de mot',
+        rules: [R('Graphie', 'bt', 't'), R('Graphie', 'bv', 'v'), R('Graphie', 'pv', 'v'), R('Graphie', 'cript', 'crit'), R('Graphie', 'bs', 's', { pos: 'end' }), R('Graphie', 'bz', 's', { pos: 'end' })],
+      },
+    ],
+  },
+  { id: 'adv', step: 'graphie', title: 'd muet de adv-', versions: [{ label: 'adv → av', rules: [R('Graphie', 'adv', 'av')] }] },
+  { id: 'cq', step: 'graphie', title: 'c muet devant qu', versions: [{ label: 'cq → q', rules: [R('Graphie', 'cq', 'q')] }] },
+  { id: 'sc', step: 'graphie', title: 'sç, sc de savoir', versions: [{ label: 'sç → s ; sca, sceu → sa, seu en début de mot', rules: [R('Graphie', 'sç', 's'), R('Graphie', 'sca', 'sa', { pos: 'start' }), R('Graphie', 'sceu', 'seu', { pos: 'start' })] }] },
+  { id: 'auth', step: 'graphie', title: 'h muet de auth-', versions: [{ label: 'auth → aut', rules: [R('Graphie', 'auth', 'aut')] }] },
+  { id: 'hab', step: 'graphie', title: 'h muet de hab-', versions: [{ label: 'hab → ab en début de mot', rules: [R('Graphie', 'hab', 'ab', { pos: 'start' })] }] },
+  { id: 'g-end', step: 'graphie', title: 'g final', versions: [{ label: 'ung, ing → un, in en fin de mot', rules: [R('Graphie', 'ung', 'un', { pos: 'end' }), R('Graphie', 'ing', 'in', { pos: 'end' })] }] },
+  {
+    id: 'ngn',
+    step: 'graphie',
+    title: 'ngn',
+    versions: [
+      { label: 'ngn → gn', rules: [R('Graphie', 'ngn', 'gn')] },
+      { label: 'ngn → nn', rules: [R('Graphie', 'ngn', 'nn')] },
+    ],
+  },
+  { id: 'aign', step: 'graphie', title: 'aign', versions: [{ label: 'aign → agn', rules: [R('Graphie', 'aign', 'agn')] }] },
+  { id: 'aige', step: 'graphie', title: 'Terminaison -aige', versions: [{ label: 'aige, aiges → age, ages en fin de mot', rules: [R('Graphie', 'aige', 'age', { pos: 'end' }), R('Graphie', 'aiges', 'ages', { pos: 'end' })] }] },
+  { id: 'nm', step: 'graphie', title: 'n devant m, b, p', versions: [{ label: 'nm, nb, np → mm, mb, mp', rules: [R('Graphie', 'nm', 'mm'), R('Graphie', 'nb', 'mb'), R('Graphie', 'np', 'mp')] }] },
+  { id: 'k', step: 'graphie', title: 'k', versions: [{ label: 'k → qu', rules: [R('Graphie', 'k', 'qu')] }] },
+  { id: 'coeur', step: 'graphie', title: 'cuer, cueur', versions: [{ label: 'cuer, cueur → cœur en début de mot', rules: [R('Graphie', 'cueur', 'cœur', { pos: 'start' }), R('Graphie', 'cuer', 'cœur', { pos: 'start' })] }] },
+  { id: 'ueil', step: 'graphie', title: 'ueil', versions: [{ label: 'ueil → euil', rules: [R('Graphie', 'ueil', 'euil')] }] },
+  { id: 'uet', step: 'graphie', title: 'Terminaison -uet', versions: [{ label: 'uet → eut en fin de mot', rules: [R('Graphie', 'uet', 'eut', { pos: 'end' })] }] },
+  { id: 'iau', step: 'graphie', title: 'iau', versions: [{ label: 'iau → eau', rules: [R('Graphie', 'iau', 'eau')] }] },
+  { id: 'x-us', step: 'graphie', title: 'x final pour us', versions: [{ label: 'ax, ex → aux, eux en fin de mot', rules: [R('Graphie', 'ax', 'aux', { pos: 'end' }), R('Graphie', 'ex', 'eux', { pos: 'end' })] }] },
+  { id: 'chier', step: 'graphie', title: 'ie après ch et g', versions: [{ label: 'chier, gier, chié, gié → cher, ger, ché, gé', rules: [R('Graphie', 'chier', 'cher'), R('Graphie', 'gier', 'ger'), R('Graphie', 'chié', 'ché'), R('Graphie', 'gié', 'gé')] }] },
+  { id: 'ief', step: 'graphie', title: 'Terminaison -ief', versions: [{ label: 'ief, iefs → ef, efs en fin de mot', rules: [R('Graphie', 'ief', 'ef', { pos: 'end' }), R('Graphie', 'iefs', 'efs', { pos: 'end' })] }] },
+  { id: 'our-eur', step: 'graphie', title: 'Terminaison -our', versions: [{ label: 'our, ours → eur, eurs en fin de mot', rules: [R('Graphie', 'our', 'eur', { pos: 'end' }), R('Graphie', 'ours', 'eurs', { pos: 'end' })] }] },
+  {
+    id: 'or-our',
+    step: 'graphie',
+    title: 'or pour our',
+    versions: [
+      { label: 'por → pour en début de mot', rules: [R('Graphie', 'por', 'pour', { pos: 'start' })] },
+      { label: 'or → our partout', rules: [R('Graphie', 'or', 'our')] },
+    ],
+  },
+  { id: 'ei-ai', step: 'graphie', title: 'ei pour ai', versions: [{ label: 'ei → ai', rules: [R('Graphie', 'ei', 'ai')] }] },
+  { id: 'an-en', step: 'graphie', title: 'an pour en', versions: [{ label: 'an → en', rules: [R('Graphie', 'an', 'en')] }] },
+  { id: 'seur', step: 'graphie', title: 'seur pour sur', versions: [{ label: 'seur → sur', rules: [R('Graphie', 'seur', 'sur')] }] },
+  { id: 'eu-u', step: 'graphie', title: 'eu final pour u', ask: true, versions: [{ label: 'eu, eue, eus, eues, eut → u, ue, us, ues, ut en fin de mot', rules: ['eu', 'eue', 'eus', 'eues', 'eut'].map((x) => R('Morphologie', x, x.slice(1), { pos: 'end' })) }] },
+  { id: 'nts', step: 'graphie', title: 'Pluriels en -ans, -ens', versions: [{ label: 'ans, ens → ants, ents en fin de mot', rules: [R('Morphologie', 'ans', 'ants', { pos: 'end' }), R('Morphologie', 'ens', 'ents', { pos: 'end' })] }] },
+  { id: 'doubles', step: 'graphie', title: 'Consonnes doubles', versions: [{ label: 'll, tt, pp, ff → l, t, p, f', rules: [...'ltpf'].map((c) => R('Graphie', c + c, c)) }] },
+  {
+    id: 'z-end',
+    step: 'graphie',
+    title: 'z final',
+    versions: [
+      { label: 'z → s en fin de mot', rules: [R('Graphie', 'z', 's', { pos: 'end' })] },
+      { label: 'tez → tés en fin de mot', rules: [R('Graphie', 'tez', 'tés', { pos: 'end' })] },
+    ],
+  },
   { id: 'accents', step: 'accents', title: 'Accents d’après le lexique', versions: [{ label: 'Accents du lexique, au choix mot par mot', rules: [{ kind: 'lex', cat: 'Accents', choice: 'each' }] }] },
 ];
 
@@ -171,6 +294,8 @@ export interface Selection {
   exc: Map<string, Set<string>>;
 }
 
+const lower = (x: string) => x.normalize('NFC').toLowerCase();
+
 const sameSub = (a: RuleDef | Spec, b: Spec) =>
   a.kind === b.kind && (a.kind === 'lex' || ((a.from ?? '') === (b.from ?? '') && (a.to ?? '') === (b.to ?? '') && (a.pos ?? 'any') === (b.pos ?? 'any') && (a.before ?? 'any') === (b.before ?? 'any') && (a.after ?? 'any') === (b.after ?? 'any')));
 
@@ -216,11 +341,13 @@ function makeBase(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], preKey: 
     if (firstW[f] < 0) firstW[f] = w;
   }
   const ids: number[] = [];
-  // « & » se traite comme un mot, sans être une lettre
-  for (let f = 0; f < nForms; f++) if (count[f] && /[\p{L}&]/u.test(doc.forms[f])) ids.push(f);
+  // « & » et « ⁊ » se traitent comme des mots, sans être des lettres
+  for (let f = 0; f < nForms; f++) if (count[f] && /[\p{L}&⁊]/u.test(doc.forms[f])) ids.push(f);
 
   const memo = new Map<string, boolean>();
   const known = (x: string) => {
+    const seen = memo.get(x);
+    if (seen !== undefined) return seen;
     // accents composés ou décomposés (e + accent combinant) : même mot
     const k = x.normalize('NFC').toLowerCase();
     let v = memo.get(k);
@@ -229,13 +356,20 @@ function makeBase(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], preKey: 
       v = OLD.test(k) ? false : lex.has(k) || lex.variants(k).length > 0;
       memo.set(k, v);
     }
+    if (k !== x) memo.set(x, v);
     return v;
   };
 
   /** La forme existe telle quelle, accents compris : un mot déjà moderne. */
+  const memoExact = new Map<string, boolean>();
   const exact = (x: string) => {
-    const k = x.normalize('NFC').toLowerCase();
-    return !OLD.test(k) && lex.has(k);
+    let v = memoExact.get(x);
+    if (v === undefined) {
+      const k = x.normalize('NFC').toLowerCase();
+      v = !OLD.test(k) && lex.has(k);
+      memoExact.set(x, v);
+    }
+    return v;
   };
 
   // caractères hors de l'usage moderne
@@ -268,6 +402,7 @@ function makeBase(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], preKey: 
  * @param existing règles déjà écrites (appliquées d'abord, sauf la règle d'accents)
  * @param cache mémoire d'un appel à l'autre (facultative)
  * @param done mots corrigés à la main : laissés de côté (facultatif)
+ * @param decide appelée pour chaque entrée dès qu'elle est mesurée : peut compléter `sel` pour elle (facultatif)
  */
 export function analyse(
   doc: Doc,
@@ -277,6 +412,7 @@ export function analyse(
   catalog: CatalogEntry[] = CATALOG,
   cache: AnalysisCache = newCache(),
   done?: ReadonlySet<number>,
+  decide?: (entry: CatalogEntry, evs: Eval[]) => void,
 ): Analysis {
   const preKey = JSON.stringify(existing.filter((r) => !r.off));
   if (!cache.base || cache.base.doc !== doc || cache.base.lex !== lex || cache.base.preKey !== preKey || cache.base.done !== done) {
@@ -287,6 +423,8 @@ export function analyse(
   }
   const { ids, count, firstW, known, exact } = cache.base;
   let cur = cache.base.cur0;
+  // formes en minuscules, pour écarter vite celles qu'une version ne peut pas toucher
+  let low: string[] | null = null;
 
   const present = new Set<string>();
   const evals = new Map<string, Eval[]>();
@@ -305,8 +443,12 @@ export function analyse(
     else {
       ev = entry.versions.map((v) => {
         const comp = v.rules.map((sp, k) => compileRule({ ...sp, id: entry.id + k }, lex));
+        const one = comp.map((c) => [c]);
+        const froms = v.rules.every((sp) => sp.kind === 'sub') ? v.rules.map((sp) => lower(sp.from!)) : null;
+        if (froms) low ??= cur.map(lower);
         const e: Eval = { touched: 0, touchedN: 0, gains: [], gainN: 0, losses: [], lossN: 0, others: 0, othersEx: [], perRule: comp.map(() => 0), exists: [] };
         for (let i = 0; i < ids.length; i++) {
+          if (froms && !froms.some((x) => low![i].includes(x))) continue;
           const s = cur[i];
           const f = ids[i];
           let out = s;
@@ -316,11 +458,13 @@ export function analyse(
             out = lex.variants(nfc)[0] ?? s;
             if (out !== s) e.perRule[0]++;
           } else
-            comp.forEach((c, k) => {
-              const next = step([c], out, doc.forms[f]);
+            for (let k = 0; k < comp.length; k++) {
+              // la règle ne trouve pas son motif : rien à calculer
+              if (froms && out === s && !low![i].includes(froms[k])) continue;
+              const next = step(one[k], out, doc.forms[f]);
               if (next !== out) e.perRule[k]++;
               out = next;
-            });
+            }
           if (out === s) continue;
           e.touched++;
           e.touchedN += count[f];
@@ -360,6 +504,7 @@ export function analyse(
         : ev.some((e) => e.exists.some(Boolean) && e.exists.every((x, j) => x || e.perRule[j] === 0));
     if (isPresent) present.add(entry.id);
     evals.set(entry.id, ev);
+    if (!isPresent) decide?.(entry, ev);
 
     // si l'entrée est retenue, le texte avance : les suivantes sont mesurées après elle
     const vi = isPresent ? undefined : sel.chosen.get(entry.id);
@@ -368,10 +513,22 @@ export function analyse(
     if (vi !== undefined && entry.step !== 'accents') {
       // état suivant : réutilisé tel quel si la réponse n'a pas changé
       const nextKey = key;
-      if (cache.keys[idx + 1] === nextKey && cache.curs[idx + 1]) cur = cache.curs[idx + 1];
-      else {
+      if (cache.keys[idx + 1] === nextKey && cache.curs[idx + 1]) {
+        cur = cache.curs[idx + 1];
+        low = null;
+      } else {
         const comp = entry.versions[vi].rules.map((sp, k) => compileRule({ ...sp, id: entry.id + k }, lex));
-        cur = cur.map((s, i) => (exc.has(s.toLowerCase()) ? s : step(comp, s, doc.forms[ids[i]])));
+        const froms = entry.versions[vi].rules.map((sp) => (sp.kind === 'sub' ? lower(sp.from!) : ''));
+        const lw = (low ??= cur.map(lower));
+        const next = cur.slice();
+        const nextLow = lw.slice();
+        for (let i = 0; i < next.length; i++) {
+          if (exc.has(cur[i].toLowerCase()) || !froms.some((x) => lw[i].includes(x))) continue;
+          next[i] = step(comp, cur[i], doc.forms[ids[i]]);
+          if (next[i] !== cur[i]) nextLow[i] = lower(next[i]);
+        }
+        cur = next;
+        low = nextLow;
       }
     }
   });
@@ -400,11 +557,35 @@ export function worthIt(e: Eval): boolean {
   return e.gains.length > 0 && e.losses.length <= 2 * e.gains.length;
 }
 
+/** Une proposition vaut-elle d'être montrée ? Pas si elle abîme bien plus de formes qu'elle n'en gagne. */
+export function worthShowing(e: Eval): boolean {
+  return e.gains.length > 0 && e.losses.length <= 8 * e.gains.length;
+}
+
 /** Version conseillée : le meilleur bilan (gains moins pertes, en occurrences). */
 export function bestVersion(evs: Eval[]): number {
   let best = 0;
   for (let i = 1; i < evs.length; i++) if (evs[i].gainN - evs[i].lossN > evs[best].gainN - evs[best].lossN) best = i;
   return best;
+}
+
+/** Réponses par défaut, en une passe : chaque entrée est mesurée après celles déjà retenues. */
+export function defaultSelection(
+  doc: Doc,
+  lex: Lexicon,
+  existing: readonly RuleDef[],
+  catalog: CatalogEntry[] = CATALOG,
+  cache: AnalysisCache = newCache(),
+  done?: ReadonlySet<number>,
+): Selection {
+  const sel = { chosen: new Map<string, number>(), exc: new Map<string, Set<string>>() };
+  analyse(doc, lex, existing, sel, catalog, cache, done, (entry, evs) => {
+    const vi = bestVersion(evs);
+    if (entry.ask || !worthIt(evs[vi])) return;
+    sel.chosen.set(entry.id, vi);
+    if (evs[vi].losses.length) sel.exc.set(entry.id, new Set(evs[vi].losses.map((x) => x.from.toLowerCase())));
+  });
+  return sel;
 }
 
 /**
