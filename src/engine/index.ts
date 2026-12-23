@@ -7,4 +7,5 @@ export * from './near';
 export * from './engine';
 export * from './analyse';
 export * from './joins';
+export * from './splits';
 export * from './forms';

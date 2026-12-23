@@ -30,10 +30,20 @@ export function fold(w: string): string {
 /** Caractère hors de l'usage moderne (ſ, õ, & …) : un mot qui en garde un n'est pas un mot moderne. */
 export const OLD_CHARS = /[^a-zàâäçéèêëîïôöùûüÿœæ'’-]/;
 
-/** Mot du lexique, tel quel ou à ses accents près (« devotion » : dévotion), casse et composition ignorées. */
+/** Mot élidé et son suivant, écrits d'un tenant par une règle : « l'autre ». */
+const ELIDED = /^(?:[cdjlmnst]|(?:jus|lors|puis|quoi)?qu)'(?=[aeiouyhàâéèêëîïôœæ])/;
+
+/**
+ * Mot du lexique, tel quel ou à ses accents près (« devotion » : dévotion), casse et
+ * composition ignorées ; après une élision, c'est le second mot qui compte (« l'autre »).
+ */
 export function isKnownWord(lex: Lexicon, x: string): boolean {
   const k = x.normalize('NFC').toLowerCase();
-  return !OLD_CHARS.test(k) && (lex.has(k) || lex.variants(k).length > 0);
+  if (OLD_CHARS.test(k)) return false;
+  if (lex.has(k) || lex.variants(k).length > 0) return true;
+  if (!/['’]/.test(k)) return false;
+  const e = k.replace(/’/g, "'");
+  return e !== k ? isKnownWord(lex, e) : ELIDED.test(e) && isKnownWord(lex, e.replace(ELIDED, ''));
 }
 
 export class Lexicon {
@@ -90,6 +100,11 @@ export class Lexicon {
 
   get size(): number {
     return this.set.size;
+  }
+
+  /** Toutes les formes, en minuscules. */
+  words(): Iterable<string> {
+    return this.set;
   }
 
   has(w: string): boolean {

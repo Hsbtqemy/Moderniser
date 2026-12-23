@@ -20,7 +20,8 @@
 
 import type { Doc } from './text';
 import { compileRule, formsOf, samePart, subParts, type CompiledRule, type RuleDef } from './rules';
-import { OLD_CHARS, type Lexicon } from './lexicon';
+import { isKnownWord, OLD_CHARS, type Lexicon } from './lexicon';
+import { hidesElision } from './splits';
 
 export type Step = 'car' | 'ramistes' | 'graphie' | 'accents' | 'jonctions';
 
@@ -283,6 +284,10 @@ export interface Analysis {
   remaining: FormEx[];
   /** Forme de chaque forme d'origine (par numéro) après les propositions retenues. */
   finalForms: string[];
+  /** Forme de chaque forme d'origine avant elles : les règles déjà écrites sont passées. */
+  startForms: string[];
+  /** Formes d'origine qu'une liste déjà écrite fixe : aucune proposition n'y touche. */
+  locked: ReadonlySet<number>;
   /** Entrées déjà couvertes par une règle existante. */
   present: Set<string>;
 }
@@ -306,6 +311,7 @@ interface Base {
   firstW: Int32Array;
   chars: CharCount[];
   cur0: string[];
+  locked: Set<number>;
   unknown: number;
   known: (x: string) => boolean;
   exact: (x: string) => boolean;
@@ -350,20 +356,20 @@ function makeBase(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], preKey: 
     let v = memo.get(k);
     if (v === undefined) {
       // un mot qui garde un caractère ancien (ſ, õ…) n'est jamais reconnu, même si sa clé sans accents l'est
-      v = OLD.test(k) ? false : lex.has(k) || lex.variants(k).length > 0;
+      v = isKnownWord(lex, k);
       memo.set(k, v);
     }
     if (k !== x) memo.set(x, v);
     return v;
   };
 
-  /** La forme existe telle quelle, accents compris : un mot déjà moderne. */
+  /** La forme existe telle quelle, accents compris : un mot déjà moderne ; ou deux mots collés, à couper (« nest »). */
   const memoExact = new Map<string, boolean>();
   const exact = (x: string) => {
     let v = memoExact.get(x);
     if (v === undefined) {
       const k = x.normalize('NFC').toLowerCase();
-      v = !OLD.test(k) && lex.has(k);
+      v = !OLD.test(k) && (lex.has(k) || hidesElision(doc, k));
       memoExact.set(x, v);
     }
     return v;
@@ -384,14 +390,22 @@ function makeBase(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], preKey: 
 
   // état de départ : les règles déjà écrites, dans l'ordre (sans la règle d'accents)
   const pre = existing.filter((r) => !r.off && r.kind !== 'lex').map((r) => compileRule(r, lex));
+  const locked = new Set<number>();
   const cur0 = ids.map((f) => {
     let s = doc.forms[f];
-    for (const c of pre) s = c.fn(s, doc.forms[f], 0);
+    for (const c of pre) {
+      const fixed = c.final && c.matches?.(s, doc.forms[f]);
+      s = c.fn(s, doc.forms[f], 0);
+      if (fixed) {
+        locked.add(f);
+        break;
+      }
+    }
     return s;
   });
   let unknown = 0;
   for (const s of cur0) if (!known(s)) unknown++;
-  return { doc, lex, preKey, done, ids, count, firstW, chars: [...chars.values()].sort((a, b) => b.n - a.n), cur0, unknown, known, exact };
+  return { doc, lex, preKey, done, ids, count, firstW, chars: [...chars.values()].sort((a, b) => b.n - a.n), cur0, locked, unknown, known, exact };
 }
 
 /**
@@ -418,7 +432,7 @@ export function analyse(
     cache.curs = [];
     cache.evs = [];
   }
-  const { ids, count, firstW, known, exact } = cache.base;
+  const { ids, count, firstW, locked, known, exact } = cache.base;
   let cur = cache.base.cur0;
   // formes en minuscules, pour écarter vite celles qu'une version ne peut pas toucher
   let low: string[] | null = null;
@@ -449,6 +463,7 @@ export function analyse(
           if (froms && !froms.some((x) => low![i].includes(x))) continue;
           const s = cur[i];
           const f = ids[i];
+          if (locked.has(f)) continue;
           let out = s;
           if (entry.step === 'accents') {
             const nfc = s.normalize('NFC');
@@ -521,7 +536,7 @@ export function analyse(
         const next = cur.slice();
         const nextLow = lw.slice();
         for (let i = 0; i < next.length; i++) {
-          if (exc.has(cur[i].toLowerCase()) || !froms.some((x) => lw[i].includes(x))) continue;
+          if (locked.has(ids[i]) || exc.has(cur[i].toLowerCase()) || !froms.some((x) => lw[i].includes(x))) continue;
           next[i] = step(comp, cur[i], doc.forms[ids[i]]);
           if (next[i] !== cur[i]) nextLow[i] = lower(next[i]);
         }
@@ -540,9 +555,14 @@ export function analyse(
   remaining.sort((a, b) => b.n - a.n);
 
   const finalForms = doc.forms.slice();
-  ids.forEach((f, i) => (finalForms[f] = cur[i]));
+  const startForms = doc.forms.slice();
+  const { cur0 } = cache.base;
+  ids.forEach((f, i) => {
+    finalForms[f] = cur[i];
+    startForms[f] = cur0[i];
+  });
 
-  return { finalForms, forms: ids.length, words: doc.wordForm.length, manual: done?.size ?? 0, unknown: cache.base.unknown, chars: cache.base.chars, evals, remaining, present };
+  return { finalForms, startForms, locked, forms: ids.length, words: doc.wordForm.length, manual: done?.size ?? 0, unknown: cache.base.unknown, chars: cache.base.chars, evals, remaining, present };
 }
 
 /**

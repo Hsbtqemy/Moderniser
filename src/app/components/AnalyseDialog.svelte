@@ -1,6 +1,6 @@
 <script lang="ts">
   import { atelier as a } from '../state.svelte';
-  import { analyse, bestVersion, CATALOG, defaultSelection, findJoins, joinRules, newCache, pairText, rulesFor, STEPS, worthIt, worthShowing, autoLabel, type Analysis, type CatalogEntry, type JoinEx, type Selection, type Step } from '../../engine';
+  import { analyse, bestVersion, CATALOG, defaultSelection, findJoins, findSplits, joinRules, newCache, pairText, rulesFor, splitRules, STEPS, worthIt, worthShowing, autoLabel, type Analysis, type CatalogEntry, type JoinEx, type Selection, type SplitEx, type Step } from '../../engine';
   import { contextOf } from '../../io';
   import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
@@ -80,8 +80,17 @@
     { id: 'each', title: 'Liés ou séparés selon le sens, au cas par cas' },
   ] as const;
 
-  const specs = $derived(an && joins ? [...rulesFor(an, sel), ...joinRules(joins, keepJoins)] : []);
-  const nCapital = $derived(an ? an.remaining.filter((x) => /^\p{Lu}/u.test(x.orig)).length : 0);
+  // mots collés : reconnus au même endroit, mais la règle passe la première
+  const splits = $derived(an ? findSplits(a.engine!.doc, a.lexicon, an, done) : null);
+  let keepSplits = $state({ sure: true, each: true });
+  const SPLIT_GROUPS = [
+    { id: 'sure', title: 'Mots collés' },
+    { id: 'each', title: 'Collés ou non selon le sens, au cas par cas' },
+  ] as const;
+
+  const specs = $derived(an && joins && splits ? [...splitRules(splits, keepSplits), ...rulesFor(an, sel), ...joinRules(joins, keepJoins)] : []);
+  const remaining = $derived(an ? (splits && keepSplits.sure ? an.remaining.filter((x) => !splits.cut.has(x.orig)) : an.remaining) : []);
+  const nCapital = $derived(an ? remaining.filter((x) => /^\p{Lu}/u.test(x.orig)).length : 0);
 
   function create() {
     if (!specs.length) return;
@@ -99,6 +108,7 @@
   };
   const chip = (x: { from: string; to: string; n: number }) => x.from + ' → ' + x.to;
   const joinChip = (x: JoinEx) => pairText(x) + ' → ' + x.forms[0] + (x.n > 1 ? ' ×' + fmt(x.n) : '');
+  const splitChip = (x: SplitEx) => x.from + ' → ' + x.forms[0] + (x.n > 1 ? ' ×' + fmt(x.n) : '');
   const charName = (c: string) => (/\p{M}/u.test(c) ? '◌' + c : c);
   const ctxText = (w: number) => {
     const c = ctx(w);
@@ -132,6 +142,20 @@
   };
 </script>
 
+{#snippet group(id: string, title: string, n: number, xs: Array<{ w: number; text: string }>, checked: boolean, keep: (on: boolean) => void)}
+  {const all = $derived(open.has(id))}
+  {#if xs.length}
+    <section class="entry">
+      <div class="erow">
+        <label class="chk"><input type="checkbox" {checked} onchange={(e) => keep((e.target as HTMLInputElement).checked)} /><span class="name">{title}</span></label>
+        <span class="nums" title="Occurrences dans le texte">{fmt(n)}</span>
+      </div>
+      <p class="forms serif wrap">{#each all ? xs : xs.slice(0, 8) as x, k (k)}{#if k}{' · '}{/if}<span title={ctxText(x.w)}>{x.text}</span>{/each}</p>
+      {#if xs.length > 8}<div class="meta"><button type="button" class="btn-link small" aria-expanded={all} onclick={() => toggle(id)}>{all ? 'moins' : 'toutes (' + fmt(xs.length) + ')'}</button></div>{/if}
+    </section>
+  {/if}
+{/snippet}
+
 <dialog class="dlg" aria-labelledby="analyse-titre" {@attach modal}>
   <header class="head">
     <div>
@@ -159,28 +183,20 @@
       {#if specs.length}
         <ol class="recap">
           {#each specs as r, i (i)}
-            <li><span class="serif">{r.name ?? autoLabel({ ...r, id: '' })}</span>{#if r.kind === 'join'}<span class="note">{' · ' + (r.list ?? '').split('\n').length + ' formes'}</span>{/if}{#if r.exc?.length}<span class="note">{' · ' + r.exc.length + ' exception(s)'}</span>{/if}{#if r.choice === 'each'}<span class="note">{' · au cas par cas'}</span>{/if}</li>
+            <li><span class="serif">{r.name ?? autoLabel({ ...r, id: '' })}</span>{#if r.kind === 'join' || r.kind === 'list'}<span class="note">{' · ' + (r.list ?? '').split('\n').length + ' formes'}</span>{/if}{#if r.exc?.length}<span class="note">{' · ' + r.exc.length + ' exception(s)'}</span>{/if}{#if r.choice === 'each'}<span class="note">{' · au cas par cas'}</span>{/if}</li>
           {/each}
         </ol>
       {/if}
       <h3 class="kicker">Restera à traiter à la main</h3>
-      <p class="note">{fmt(an.remaining.length)} forme(s) inconnues du lexique{nCapital ? ', dont ' + fmt(nCapital) + ' avec majuscule (noms propres ?)' : ''}. Les plus fréquentes :</p>
-      <p class="forms serif">{an.remaining.filter((x) => !/^\p{Lu}/u.test(x.orig)).slice(0, 40).map((x) => x.from + (x.n > 1 ? ' ×' + x.n : '')).join(' · ')}</p>
+      <p class="note">{fmt(remaining.length)} forme(s) inconnues du lexique{nCapital ? ', dont ' + fmt(nCapital) + ' avec majuscule (noms propres ?)' : ''}. Les plus fréquentes :</p>
+      <p class="forms serif">{remaining.filter((x) => !/^\p{Lu}/u.test(x.orig)).slice(0, 40).map((x) => x.from + (x.n > 1 ? ' ×' + x.n : '')).join(' · ')}</p>
     {:else if view === 'jonctions'}
-      {#if !joins?.sure.length && !joins?.each.length}<p class="note">Rien de nouveau à proposer à cette étape pour ce texte.</p>{/if}
+      {#if !joins?.sure.length && !joins?.each.length && !splits?.sure.length && !splits?.each.length}<p class="note">Rien de nouveau à proposer à cette étape pour ce texte.</p>{/if}
+      {#each SPLIT_GROUPS as g (g.id)}
+        {@render group('s' + g.id, g.title, splits![g.id === 'sure' ? 'sureN' : 'eachN'], splits![g.id].map((x) => ({ w: x.w, text: splitChip(x) })), keepSplits[g.id], (on) => (keepSplits[g.id] = on))}
+      {/each}
       {#each JOIN_GROUPS as g (g.id)}
-        {const xs = $derived(joins?.[g.id] ?? [])}
-        {const all = $derived(open.has('j' + g.id))}
-        {#if xs.length}
-          <section class="entry">
-            <div class="erow">
-              <label class="chk"><input type="checkbox" bind:checked={keepJoins[g.id]} /><span class="name">{g.title}</span></label>
-              <span class="nums" title="Occurrences dans le texte">{fmt(g.id === 'sure' ? joins!.sureN : joins!.eachN)}</span>
-            </div>
-            <p class="forms serif wrap">{#each all ? xs : xs.slice(0, 8) as x, k (x.pair)}{#if k}{' · '}{/if}<span title={ctxText(x.w)}>{joinChip(x)}</span>{/each}</p>
-            {#if xs.length > 8}<div class="meta"><button type="button" class="btn-link small" aria-expanded={all} onclick={() => toggle('j' + g.id)}>{all ? 'moins' : 'toutes (' + fmt(xs.length) + ')'}</button></div>{/if}
-          </section>
-        {/if}
+        {@render group('j' + g.id, g.title, joins![g.id === 'sure' ? 'sureN' : 'eachN'], joins![g.id].map((x) => ({ w: x.w, text: joinChip(x) })), keepJoins[g.id], (on) => (keepJoins[g.id] = on))}
       {/each}
     {:else}
       {#if view === 'car'}
