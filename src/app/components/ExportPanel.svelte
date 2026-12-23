@@ -2,6 +2,7 @@
   import { atelier as a } from '../state.svelte';
   import { download } from '../storage';
   import { exportDocx, exportPendingTsv, exportPlainText, exportReport, exportTei, exportTeiPair, pendingRows, saveProfile, writeZip, type DocxMode } from '../../io';
+  import { FORMS_PROFILE } from '../../engine';
   import Icon from './Icon.svelte';
 
   type Fmt = 'tei' | 'docx' | 'tsv' | 'report' | 'txt' | 'profil';
@@ -105,7 +106,7 @@
     </div>
   {:else if fmt === 'profil'}
     <div role="group" aria-label="Profil à exporter" class="segs">
-      {#each a.profils as p (p.id)}
+      {#each a.profils.filter((p) => p.id !== FORMS_PROFILE) as p (p.id)}
         <button type="button" class="seg" aria-pressed={profId === p.id} onclick={() => (profId = p.id)}>{p.nom}</button>
       {/each}
     </div>

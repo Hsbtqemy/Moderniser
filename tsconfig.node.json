@@ -22,6 +22,7 @@
     "src/io/**/*.ts"
   ],
   "exclude": [
-    "tests/app.test.ts"
+    "tests/app.test.ts",
+    "tests/forms.test.ts"
   ]
 }
