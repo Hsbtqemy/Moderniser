@@ -120,10 +120,18 @@ const CONS_CLASS = '(?!' + VOWEL_CLASS + ')\\p{L}';
  * On n'utilise pas le drapeau « i » des expressions régulières, qui rapproche
  * aussi des lettres distinctes : avec lui, « s » trouve le s long « ſ ».
  * Seules les vraies paires majuscule/minuscule sont rapprochées.
+ * Une lettre accentuée se trouve aussi sous sa forme décomposée (õ = o + tilde).
  */
 function caseless(s: string): string {
   let out = '';
-  for (const c of s) {
+  for (const c of s.normalize('NFC')) {
+    const d = c.normalize('NFD');
+    if (d !== c) {
+      const up = c.toUpperCase();
+      const forms = new Set([c, c.toLowerCase(), up, d, c.toLowerCase().normalize('NFD'), up.normalize('NFD')]);
+      out += '(?:' + [...forms].map(esc).join('|') + ')';
+      continue;
+    }
     const lo = c.toLowerCase();
     const up = c.toUpperCase();
     if (lo !== up && lo.length === 1 && up.length === 1 && up.toLowerCase() === lo && lo.toUpperCase() === up) out += '[' + esc(lo) + esc(up) + ']';
@@ -141,7 +149,9 @@ function ctxRe(c: Context | undefined, side: 'b' | 'a'): string {
 /** Reporte la casse du texte remplacé sur le remplacement (EST → EST, Eſt → Est). */
 export function keepCase(src: string, rep: string): string {
   if (!rep) return rep;
-  if (src.length > 1 && src === src.toUpperCase() && src !== src.toLowerCase()) return rep.toUpperCase();
+  // une seule lettre et ses signes (« Qͥ ») n'est pas un mot en capitales
+  const letters = src.length > 1 ? src.replace(/\p{M}/gu, '').length : 1;
+  if (letters > 1 && src === src.toUpperCase() && src !== src.toLowerCase()) return rep.toUpperCase();
   const c = src[0];
   if (c && c !== c.toLowerCase()) return rep[0].toUpperCase() + rep.slice(1);
   return rep;
@@ -199,7 +209,7 @@ const identity = (w: string) => w;
 export function compileRule(r: RuleDef, lexicon: Lexicon = EMPTY_LEXICON): CompiledRule {
   const label = (r.name || '').trim() || autoLabel(r);
   const exc = new Set((r.exc || []).map((x) => x.toLowerCase()));
-  const excluded = (w: string, o: string) => exc.has(w.toLowerCase()) || exc.has(o.toLowerCase());
+  const excluded = (w: string, o: string) => exc.size > 0 && (exc.has(w.toLowerCase()) || exc.has(o.toLowerCase()));
   const base = { id: r.id, label, def: r, off: !!r.off, final: false };
 
   if (r.off) return { ...base, maxVars: 1, each: false, fn: identity };

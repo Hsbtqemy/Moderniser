@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyse, CATALOG, compileRule, formsOf, Lexicon, newCache, rulesFor, worthIt, type Selection } from '../src/engine';
+import { analyse, CATALOG, compileRule, defaultSelection, formsOf, Lexicon, newCache, rulesFor, worthIt, worthShowing, type Selection } from '../src/engine';
 import { docFromSource } from '../src/io';
 
 const LEX = new Lexicon(['est', 'avoir', 'avec', 'un', 'une', 'je', 'jamais', 'lui', 'point', 'doit', 'faisait', 'pensais', 'être', 'même', 'y', 'vouant', 'comme', 'âme', 'esprit', 'le', 'bon', 'sens', 'si', 'se', 'sont']);
@@ -140,5 +140,59 @@ describe('analyse du texte', () => {
   it('proposition retenue d’office : des formes gagnées, pas trop d’exceptions', () => {
     expect(worthIt({ touched: 3, touchedN: 3, gains: [{} as never], gainN: 5, losses: [{} as never, {} as never], lossN: 9, others: 0, othersEx: [], perRule: [1], exists: [false] })).toBe(true);
     expect(worthIt({ touched: 3, touchedN: 3, gains: [{} as never], gainN: 5, losses: [{} as never, {} as never, {} as never], lossN: 3, others: 0, othersEx: [], perRule: [1], exists: [false] })).toBe(false);
+  });
+
+  describe('moyen français', () => {
+    const lx = new Lexicon(['un', 'haut', 'autre', 'eux', 'cieux', 'moule', 'que', 'qui', 'par', 'part', 'pour', 'tous', 'nous', 'comme', 'content', 'premier', 'et', 'trouver', 'servir', 'lui', 'nuit', 'doute', 'sous', 'avis', 'fait', 'faite', 'saint', 'acte', 'loin', 'poing', 'courage', 'enfants', 'dans', 'sans', 'cœur', 'vu', 'reçu', 'peu', 'deux', 'dus', 'mais', 'rois', 'aime', 'pays']);
+    // réponses par défaut, puis formes obtenues
+    const out = (t: string) => {
+      const dd = doc(t);
+      const s = defaultSelection(dd, lx, []);
+      const an = analyse(dd, lx, [], s);
+      return { s, an, words: [...dd.wordForm].map((f) => an.finalForms[f]).join(' ') };
+    };
+
+    it('consonnes muettes et graphies : les mots modernes restent intacts', () => {
+      expect(out('ung hault aultre eulx cieulx moule').words).toBe('un haut autre eux cieux moule');
+      expect(out('doubte soubz advis faict faicte sainct acte').words).toBe('doute sous avis fait faite saint acte');
+      expect(out('loing poing couraige enfans dans cueur').words).toBe('loin poing courage enfants dans cœur');
+      expect(out('mais roys ayme pays').words).toBe('mais rois aime pays');
+    });
+
+    it('abréviations : signes combinés, « et » tironien, choix de la variante d’après le lexique', () => {
+      expect(out('⁊ q̃ qͥ ꝑ ꝑt noꝰ toꝰ ꝯme ꝯtent p̃mier').words).toBe('et que qui par part nous tous comme content premier');
+      // une seule lettre et son signe : la majuscule ne s'étend pas à tout le mot
+      expect(out('Qͥ Q̃ ⁊').words).toBe('Qui Que et');
+      // lettres et tildes composés ou décomposés : mêmes règles
+      for (const f of ['NFC', 'NFD']) expect(out('cõme cõtent Cõme'.normalize(f)).words).toBe('comme content Comme');
+    });
+
+    it('u et v : double u, u après consonne', () => {
+      expect(out('trouuer seruir lui nuit').words).toBe('trouver servir lui nuit');
+      expect(out('trouuer seruir luy').words).toBe('trouver servir lui');
+    });
+
+    it('graphie trompeuse : montrée, jamais retenue d’office', () => {
+      const { s, an, words } = out('veu receu deus peu');
+      expect(worthShowing(ev(an, 'eu-u'))).toBe(true);
+      expect(s.chosen.has('eu-u')).toBe(false);
+      expect(words).toBe('veu receu deus peu');
+    });
+
+    it('rien à gagner, ou bien plus à perdre : rien à montrer', () => {
+      const { an } = out('dans sans mais pays deux');
+      for (const e of CATALOG) expect(an.evals.get(e.id)!.some(worthShowing), e.id).toBe(false);
+      const x = { touched: 0, touchedN: 0, gains: [{} as never], gainN: 1, lossN: 9, others: 0, othersEx: [], perRule: [1], exists: [false] };
+      expect(worthShowing({ ...x, losses: Array(8).fill({}) })).toBe(true);
+      expect(worthShowing({ ...x, losses: Array(9).fill({}) })).toBe(false);
+    });
+
+    it('réponses par défaut en une passe : même mesure qu’un calcul complet', () => {
+      const dd = doc('ung hault aultre doubte faict loing couraige enfans trouuer seruir roys');
+      const c = newCache();
+      const s = defaultSelection(dd, lx, [], CATALOG, c);
+      expect(JSON.stringify([...analyse(dd, lx, [], s, CATALOG, c).evals])).toBe(JSON.stringify([...analyse(dd, lx, [], s).evals]));
+      expect(rulesFor(analyse(dd, lx, [], s), s).length).toBeGreaterThan(8);
+    });
   });
 });

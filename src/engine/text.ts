@@ -71,9 +71,9 @@ export interface Doc {
   blockTokens: Array<[number, number]>;
 }
 
-/** Lettres, marques diacritiques combinantes et esperluette (« & » se traite comme un mot). */
-export const WORD_RE = /([\p{L}\p{M}&]+)/u;
-export const IS_WORD = /^[\p{L}\p{M}&]+$/u;
+/** Lettres, marques diacritiques combinantes, esperluette et « et » tironien (« & » et « ⁊ » se traitent comme des mots). */
+export const WORD_RE = /([\p{L}\p{M}&⁊]+)/u;
+export const IS_WORD = /^[\p{L}\p{M}&⁊]+$/u;
 
 export function tokenize(text: string): Array<{ text: string; word: boolean }> {
   return text

@@ -66,10 +66,11 @@ Fait :
 - **jonctions** : « celle ci » → « celle-ci », soudures, paires particulières ;
 - **jonctions d'après le lexique** : étape de l'assistant, formes sûres et cas à trancher (deux mots seulement ; « vis à vis », « c'est à dire » restent à faire) ;
 - **table des formes établies** : gardée dans le navigateur, commune à tous les textes, importable et téléchargeable (`.tsv`) ; elle sert par une règle de type liste, placée en tête (profil `formes`), propre au texte ouvert ; contrôle de cohérence avec « Unifier… » ;
-- **grille de paradigme** : saisie d'une liste par genre et nombre, cas sujet et cas régime en option ; formes modernes préremplies par Lexique 3, qui ne dit rien des cas : les formes anciennes sont proposées d'après le texte ou saisies par l'expert. Le moteur ne lit que la liste.
+- **grille de paradigme** : saisie d'une liste par genre et nombre, cas sujet et cas régime en option ; formes modernes préremplies par Lexique 3, qui ne dit rien des cas : les formes anciennes sont proposées d'après le texte ou saisies par l'expert. Le moteur ne lit que la liste ;
+- **catalogue du moyen et de l'ancien français** dans l'assistant : abréviations (ꝑ, q̃, ⁊…), consonnes muettes (-ault, faict, doubte, ung), u/v et i/j après consonne, graphies (couraige, cueur, conme, biau, puet…). Pas de choix de période ni de profil de départ : une entrée ne se montre que si elle fait gagner des formes sans en abîmer bien plus (`worthShowing`) ; `ask` marque celles que le lexique juge mal (« deus → dus »), jamais cochées d'office. Mesuré sur FreEM (graphies attendues connues) et sur des textes médiévaux libres : OpenMedFr (CC BY-NC-SA, hors du dépôt), incunables et manuscrits Gallic(orpor)a (CC BY 4.0).
 
 Suite prévue, dans l'ordre :
-1. **Catalogue de l'assistant par période** : entrées du moyen français (-ault, -lx, ung, consonnes étymologiques), profils de départ, essais sur des textes médiévaux libres.
+1. **Mots agglutinés** : « lautre », « quil », « cest » → « l'autre », « qu'il », « c'est » (très fréquents avant 1500 ; aucune règle ne sait couper un mot).
 
 Plus tard :
 - essai sur le vrai texte de l'utilisateur, fait par l'utilisateur ;

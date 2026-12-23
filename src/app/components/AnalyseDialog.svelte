@@ -1,6 +1,6 @@
 <script lang="ts">
   import { atelier as a } from '../state.svelte';
-  import { analyse, bestVersion, CATALOG, findJoins, joinRules, newCache, pairText, rulesFor, STEPS, worthIt, autoLabel, type Analysis, type CatalogEntry, type JoinEx, type Selection, type Step } from '../../engine';
+  import { analyse, bestVersion, CATALOG, defaultSelection, findJoins, joinRules, newCache, pairText, rulesFor, STEPS, worthIt, worthShowing, autoLabel, type Analysis, type CatalogEntry, type JoinEx, type Selection, type Step } from '../../engine';
   import { contextOf } from '../../io';
   import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
@@ -22,19 +22,9 @@
   const nExisting = untrack(() => (a.engine?.ruleDefs ?? []).filter((r) => !r.off).length);
   const run = (s: Selection): Analysis => analyse(a.engine!.doc, a.lexicon, existing(), s, CATALOG, cache, done);
 
-  // réponses par défaut, entrée par entrée : chacune est mesurée après les précédentes
+  // réponses par défaut : chacune est mesurée après les précédentes
   function defaults() {
-    const s: Selection = { chosen: new Map(), exc: new Map() };
-    for (const entry of CATALOG) {
-      const an = run(s);
-      if (an.present.has(entry.id)) continue;
-      const evs = an.evals.get(entry.id)!;
-      const vi = bestVersion(evs);
-      if (!worthIt(evs[vi])) continue;
-      s.chosen.set(entry.id, vi);
-      if (evs[vi].losses.length) s.exc.set(entry.id, new Set(evs[vi].losses.map((x) => x.from.toLowerCase())));
-    }
-    sel = s;
+    sel = defaultSelection(a.engine!.doc, a.lexicon, existing(), CATALOG, cache, done);
     ready = true;
   }
   // calcul différé d'un instant, pour afficher « Analyse du texte… » ; annulé si la fenêtre se ferme avant
@@ -52,7 +42,8 @@
   let view = $state<View>('car');
   const vIndex = $derived(VIEWS.findIndex((v) => v.id === view));
 
-  const visible = (step: Step): CatalogEntry[] => (an ? CATALOG.filter((e) => e.step === step && (an.present.has(e.id) || an.evals.get(e.id)!.some((ev) => ev.touched > 0))) : []);
+  // un caractère ancien est montré dès qu'il est dans le texte ; le reste, s'il y a quelque chose à y gagner
+  const visible = (step: Step): CatalogEntry[] => (an ? CATALOG.filter((e) => e.step === step && (an.present.has(e.id) || sel.chosen.has(e.id) || an.evals.get(e.id)!.some((ev) => (step === 'car' ? ev.touched > 0 : worthShowing(ev))))) : []);
   const entries = $derived(view === 'fin' ? [] : visible(view));
 
   // ------------------------------------------------------------ réponses

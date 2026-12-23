@@ -105,7 +105,7 @@ function inlineRuns(inner: string, fmtOf: (tag: string, attrs: string) => Fmt): 
   return runs;
 }
 
-const WORDS = /[\p{L}\p{M}&]+/gu;
+const WORDS = /[\p{L}\p{M}&⁊]+/gu;
 
 /** Assemble : numérote les notes dans l'ordre des appels et les place juste après leur bloc. */
 function finish(blocks: RawBlock[], notes: Map<string, RawRun[]>, extra: { lost?: Parsed['lost']; plain?: boolean }): Parsed {
@@ -346,7 +346,7 @@ export interface ImportReport {
 export function checkText(parsed: Parsed, fileName: string, format: string): ImportReport {
   const all = parsed.blocks.map((b) => runsText(b.runs)).join('\n');
   const counts = new Map<string, number>();
-  for (const ch of all.normalize('NFC')) if (/[\p{L}\p{M}&]/u.test(ch) && !COMMON.test(ch)) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  for (const ch of all.normalize('NFC')) if (/[\p{L}\p{M}&⁊]/u.test(ch) && !COMMON.test(ch)) counts.set(ch, (counts.get(ch) ?? 0) + 1);
   const chars = [...counts.entries()]
     .sort((a, b) => b[1] - a[1])
     .map(([c, n]) => ({
