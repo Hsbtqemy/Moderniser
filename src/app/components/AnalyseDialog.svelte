@@ -115,7 +115,6 @@
   };
   const NUMS = '+ : occurrences qui deviennent des mots du lexique moderne · − : occurrences de mots modernes que la règle abîmerait';
   const list = (xs: Array<{ from: string; n: number }>, max: number) => xs.slice(0, max).map((x) => x.from + (x.n > 1 ? ' ×' + x.n : '')).join(', ');
-  const tip = (entry: CatalogEntry) => [entry.versions.length === 1 ? entry.versions[0].label : '', entry.note ?? ''].filter(Boolean).join('. ');
 
   // listes dépliées (formes abîmées, formes non reconnues), par entrée
   let open = $state.raw(new Set<string>());
@@ -146,7 +145,7 @@
   <header class="head">
     <div>
       <h2 id="analyse-titre" class="title">Analyser le texte</h2>
-      <p class="note">Des règles proposées d'après le lexique moderne. Rien n'est appliqué au texte.{#if nExisting}{' '}Le texte est analysé tel que vos {fmt(nExisting)} règles le laissent{done.size ? ', sans les ' + fmt(done.size) + ' mots corrigés à la main' : ''}.{/if}</p>
+      <p class="note">Rien n'est appliqué au texte.{#if nExisting}{' '}Le texte est analysé tel que vos {fmt(nExisting)} règles le laissent{done.size ? ', sans les ' + fmt(done.size) + ' mots corrigés à la main' : ''}.{/if}</p>
     </div>
     <button type="button" class="btn-ghost icon-btn" aria-label="Fermer sans créer de règle" onclick={() => (a.analyseOpen = false)}><Icon name="close" /></button>
   </header>
@@ -172,13 +171,11 @@
             <li><span class="serif">{r.name ?? autoLabel({ ...r, id: '' })}</span>{#if r.kind === 'join'}<span class="note">{' · ' + (r.list ?? '').split('\n').length + ' formes'}</span>{/if}{#if r.exc?.length}<span class="note">{' · ' + r.exc.length + ' exception(s)'}</span>{/if}{#if r.choice === 'each'}<span class="note">{' · au cas par cas'}</span>{/if}</li>
           {/each}
         </ol>
-        <p class="note">Les accents, puis les jonctions, passent en dernier. Chacune se vérifie ensuite dans son aperçu.</p>
       {/if}
       <h3 class="kicker">Restera à traiter à la main</h3>
       <p class="note">{fmt(an.remaining.length)} forme(s) inconnues du lexique{nCapital ? ', dont ' + fmt(nCapital) + ' avec majuscule (noms propres ?)' : ''}. Les plus fréquentes :</p>
       <p class="forms serif">{an.remaining.filter((x) => !/^\p{Lu}/u.test(x.orig)).slice(0, 40).map((x) => x.from + (x.n > 1 ? ' ×' + x.n : '')).join(' · ')}</p>
     {:else if view === 'jonctions'}
-      <p class="lead">{STEPS.find((s) => s.id === view)?.intro}</p>
       {#if !joins?.sure.length && !joins?.each.length}<p class="note">Rien de nouveau à proposer à cette étape pour ce texte.</p>{/if}
       {#each JOIN_GROUPS as g (g.id)}
         {const xs = $derived(joins?.[g.id] ?? [])}
@@ -195,7 +192,6 @@
         {/if}
       {/each}
     {:else}
-      <p class="lead">{STEPS.find((s) => s.id === view)?.intro}</p>
       {#if view === 'car'}
         {const odd = $derived(an.chars.filter((c) => !c.handled))}
         {#if odd.length}
@@ -214,7 +210,7 @@
         {const shown = $derived(evs[vi ?? bestVersion(evs)])}
         <section class="entry">
           <div class="erow">
-            <label class="chk" title={tip(entry) || undefined}><input type="checkbox" checked={vi !== undefined} onchange={(e) => setChosen(entry.id, (e.target as HTMLInputElement).checked ? bestVersion(evs) : undefined)} /><span class="name">{entry.title}</span>{#if entry.versions.length === 1}<span class="rule">{entry.versions[0].label}</span>{/if}</label>
+            <label class="chk"><input type="checkbox" checked={vi !== undefined} onchange={(e) => setChosen(entry.id, (e.target as HTMLInputElement).checked ? bestVersion(evs) : undefined)} /><span class="name">{entry.title}</span>{#if entry.versions.length === 1}<span class="rule">{entry.versions[0].label}</span>{/if}</label>
             {#if entry.versions.length === 1}<span class="nums" title={NUMS}><span class={{ gain: worthIt(shown) }}>+{fmt(shown.gainN)}</span>{#if shown.lossN}<span class="lossn">−{fmt(shown.lossN)}</span>{/if}</span>{/if}
           </div>
           {#if entry.versions.length > 1}
@@ -238,7 +234,7 @@
                 {/if}
                 {#if more}<button type="button" class="btn-link small" aria-expanded={open.has('l' + entry.id)} onclick={() => toggle('l' + entry.id)}>{open.has('l' + entry.id) ? 'moins' : '… (' + fmt(shown.losses.length) + ')'}</button>{/if}
               {/if}
-              {#if shown.others}<button type="button" class="btn-link small muted" aria-expanded={open.has('o' + entry.id)} onclick={() => toggle('o' + entry.id)} title="Formes changées sans devenir des mots du lexique : souvent rattrapées par une règle suivante">{fmt(shown.others)} non reconnue{shown.others > 1 ? 's' : ''}</button>{/if}
+              {#if shown.others}<button type="button" class="btn-link small muted" aria-expanded={open.has('o' + entry.id)} onclick={() => toggle('o' + entry.id)} title="Formes changées sans devenir des mots du lexique">{fmt(shown.others)} non reconnue{shown.others > 1 ? 's' : ''}</button>{/if}
             </div>
             {#if open.has('o' + entry.id)}<p class="forms small-forms serif">{shown.othersEx.map((x) => chip(x) + (x.n > 1 ? ' ×' + x.n : '')).join(' · ')}{shown.others > shown.othersEx.length ? ' · …' : ''}</p>{/if}
           {/if}
@@ -276,6 +272,7 @@
   .body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 24px; }
   .lead { margin: 0 0 12px; color: var(--ink-2); line-height: 1.5; }
   .entry { padding: 10px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 3px; }
+  .entry:first-child { border-top: 0; padding-top: 0; }
   .erow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
   .name { font-weight: 600; }
   .chk { display: flex; align-items: center; gap: 8px; cursor: pointer; }
