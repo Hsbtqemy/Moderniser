@@ -15,7 +15,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { Engine, Lexicon, buildDoc, docFingerprint, type Block, type RuleDef } from '../src/engine';
+import { Engine, Lexicon, buildDoc, docFingerprint, findJoins, type Block, type RuleDef } from '../src/engine';
 
 const args = process.argv.slice(2);
 const opt = (name: string, def: string) => {
@@ -44,6 +44,8 @@ const RULES: RuleDef[] = [
   { id: 'r5', kind: 'sub', from: 'a', to: 'à / a', choice: 'each', pos: 'word' },
   { id: 'r4', kind: 'list', name: 'Dictionnaire de formes', list: 'meſme = même\neſtre = être\neſgale = égale\nconnoiſſance = connaissance / connoissance\nvray = vrai\nmoy = moi\ntoy = toi\nfoy = foi\nloy = loi\nroy = roi' },
   { id: 'r6', kind: 'lex', choice: 'each', exc: ['des', 'a'] },
+  { id: 'j1', kind: 'join', list: 'long temps = longtemps\nlors que = lorsque\npuis que = puisque\nau dessus = au-dessus\nlui meme = lui-même\nen suite = ensuite' },
+  { id: 'j2', kind: 'join', list: 'peut etre = peut-être / peut être\nsur tout = surtout / sur tout\npar tout = partout / par tout\nen fin = enfin / en fin', choice: 'each' },
 ];
 
 const t = (label: string, fn: () => unknown) => {
@@ -71,6 +73,7 @@ const lexicon = t('lexique (' + lexPath + ')', () => new Lexicon((lexPath.endsWi
 const doc = t('découpage du texte', () => buildDoc(blocks)) as ReturnType<typeof buildDoc>;
 console.log(`  ${doc.blocks.length} blocs, ${doc.wordForm.length} mots, ${doc.forms.length} formes distinctes, lexique ${lexicon.size} formes`);
 
+t('paires de mots à joindre (assistant)', () => findJoins(doc, lexicon, doc.forms));
 const engine = t('moteur (compilation des règles)', () => new Engine(doc, RULES, lexicon)) as Engine;
 t('nombre de candidats de chaque règle (' + RULES.length + ' règles)', () => engine.counts());
 const pv = t('aperçu « ſ → s »', () => engine.candidates('r1')) as ReturnType<Engine['candidates']>;
@@ -82,6 +85,7 @@ t('application de « ſ → s » à tous les candidats', () => {
 engine.applyCandidates(pv);
 t('nombre de candidats après application', () => engine.counts());
 for (const id of ['r2', 'uu', 'r3', 'r4']) engine.applyCandidates(engine.candidates(id));
+t('aperçu des jonctions (après 5 règles)', () => [engine.candidates('j1'), engine.candidates('j2')]);
 const lex = t('aperçu « accents par lexique » (après 5 règles)', () => engine.candidates('r6')) as ReturnType<Engine['candidates']>;
 console.log(`  ${lex.items.length} occurrences, dont ${lex.items.filter((x) => x.each).length} à variantes`);
 const mid = Math.floor(doc.wordForm.length / 2);

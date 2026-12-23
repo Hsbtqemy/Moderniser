@@ -19,8 +19,8 @@
  */
 
 import type { Doc } from './text';
-import { compileRule, fold, type CompiledRule, type RuleDef } from './rules';
-import { EMPTY_LEXICON, type Lexicon } from './lexicon';
+import { compileRule, type CompiledRule, type RuleDef } from './rules';
+import { EMPTY_LEXICON, fold, type Lexicon } from './lexicon';
 
 /** Portée d'une opération : tout le texte, ou un intervalle de blocs [from, to] (bornes comprises). */
 export type Scope = 'all' | { from: number; to: number };
@@ -122,7 +122,10 @@ export interface Junction {
 }
 
 /** Ce qui peut séparer deux mots que l'on joint : des espaces, un trait d'union, une apostrophe. */
-const JOINABLE = /^(?:[ \u00a0\t]+|[ \u00a0]*[-‐‑][ \u00a0]*|['’])$/u;
+export const JOINABLE = /^(?:[ \u00a0\t]+|[ \u00a0]*[-‐‑][ \u00a0]*|['’])$/u;
+
+/** Même forme, quels que soient le trait d'union (- ‐ ‑) et l'apostrophe (' ’). */
+const sameLink = (a: string, b: string) => a === b || a.replace(/[‐‑]/g, '-').replace(/’/g, "'") === b.replace(/[‐‑]/g, '-').replace(/’/g, "'");
 
 interface ChainResult {
   w: string;
@@ -197,6 +200,7 @@ export class Engine {
   private ver = 0;
   private finalsMemo: { ver: number; forms: string[] } | null = null;
   private juncMemo: { ver: number; left: Map<number, Junction>; right: Map<number, number> } | null = null;
+  private startsMemo: { ver: number; byRule: Map<string, number[]> } | null = null;
   private joinCandMemo = new Map<string, Candidate[]>();
   private foldMemo = new Map<string, string>();
 
@@ -384,8 +388,48 @@ export class Engine {
     return d.blocks[b].text.slice(d.tokStart[d.wordToken[w]], end);
   }
 
+  /**
+   * Mots qui peuvent être le premier d'une jonction, pour chaque règle de jonction (dans l'ordre du texte).
+   * Les mots sont marqués par groupe de même forme : seules les paires possibles sont ensuite examinées.
+   */
+  private joinStarts(): Map<string, number[]> {
+    if (this.startsMemo?.ver === this.ver) return this.startsMemo.byRule;
+    const F = this.finals();
+    const n = this.wordCount;
+    const byRule = new Map<string, number[]>();
+    const rules = this.joinRules();
+    // par règle, une marque par mot : 1 = premier mot possible, 2 = second mot possible
+    const marks = rules.map(() => new Uint8Array(n));
+    const mark = (r: CompiledRule, f: string, o: string) => (r.joinFirst!.has(f) || r.joinFirst!.has(o) ? 1 : 0) | (r.joinSecond!.has(f) || r.joinSecond!.has(o) ? 2 : 0);
+    if (rules.length) {
+      for (const words of this.groups().values()) {
+        const w0 = words[0];
+        const orig = this.orig(w0);
+        const cur = this.compute(this.doc.wordForm[w0], this.dec[w0], this.sig[w0]).w;
+        const o = fold(orig);
+        const f = cur === orig ? o : fold(cur);
+        rules.forEach((r, i) => {
+          const m = mark(r, f, o);
+          if (m) for (const w of words) marks[i][w] = m;
+        });
+      }
+      // une correction à la main a sa propre forme
+      for (const w of this.manualMap.keys()) rules.forEach((r, i) => (marks[i][w] = mark(r, fold(F[w]), fold(this.orig(w)))));
+    }
+    rules.forEach((r, i) => {
+      const list: number[] = [];
+      const m = marks[i];
+      for (let w = 0; w + 1 < n; w++) if (m[w] & 1 && m[w + 1] & 2) list.push(w);
+      byRule.set(r.id, list);
+    });
+    this.startsMemo = { ver: this.ver, byRule };
+    return byRule;
+  }
+
   /** Candidat d'une règle de jonction pour le mot `w` et le suivant (sans tenir compte des jonctions en place). */
   private joinAt(r: CompiledRule, w: number, F: string[]): Candidate | null {
+    if (w + 1 >= this.wordCount) return null;
+    if (!r.joinSecond!.has(this.fold(F[w + 1])) && !r.joinSecond!.has(this.fold(this.orig(w + 1)))) return null;
     if (!r.joinFirst!.has(this.fold(F[w])) && !r.joinFirst!.has(this.fold(this.orig(w)))) return null;
     const sep = this.separator(w);
     if (sep === null) return null;
@@ -396,7 +440,8 @@ export class Engine {
     }
     if (!forms.length) return null;
     const before = F[w] + sep + F[w + 1];
-    if (forms.length === 1 && forms[0] === before) return null;
+    // déjà la forme visée (« peut-être » : la variante « peut être » n'est pas à proposer)
+    if (sameLink(forms[0], before)) return null;
     return { w, w2: w + 1, before, after: forms[0], forms, each: r.each && forms.length > 1, deps: [], depForm: '' };
   }
 
@@ -410,7 +455,9 @@ export class Engine {
       const F = this.finals();
       const J = this.junctions();
       const [w0, w1] = scope === 'all' ? [0, this.wordCount] : [this.doc.blockWords[scope.from]?.[0] ?? 0, this.doc.blockWords[scope.to]?.[1] ?? 0];
-      for (let w = w0; w < Math.min(w1, this.wordCount - 1); w++) {
+      for (const w of this.joinStarts().get(r.id) ?? []) {
+        if (w < w0) continue;
+        if (w >= w1 || w >= this.wordCount - 1) break;
         if (this.dec[w]?.has(r.id) || J.left.has(w) || J.right.has(w) || J.left.has(w + 1)) continue;
         const c = this.joinAt(r, w, F);
         if (c) out.push(c);

@@ -15,8 +15,10 @@ freqfilms2), https://www.lexique.org. Licence CC BY-SA 4.0.
    l'apostrophe) ;
 2. toutes les formes obtenues sont vérifiées par Hunspell lui-même
    (hunspell -G), qui écarte ce que le dépliage aurait produit en trop ;
-3. on garde les formes en minuscules faites de lettres seulement (ni noms
-   propres, ni sigles, ni traits d'union, ni chiffres) ;
+3. on garde les formes en minuscules faites de lettres, y compris les formes
+   composées, à trait d'union ou à apostrophe intérieurs (peut-être,
+   aujourd'hui) : elles servent aux jonctions. Ni noms propres, ni sigles, ni
+   chiffres ;
 4. les formes sont rangées par clé sans accents ; dans une même clé, la plus
    fréquente d'abord.
 
@@ -91,7 +93,8 @@ for line in lines:
         cand.add(stem)
     cand.update(expand(stem, fl))
 
-LETTERS = re.compile(r'^[a-zàâäçéèêëîïôöùûüÿœæ]+$')
+L = '[a-zàâäçéèêëîïôöùûüÿœæ]+'
+LETTERS = re.compile("^" + L + "(?:[-']" + L + ")*$")
 cand = sorted(w for w in cand if LETTERS.match(unicodedata.normalize('NFC', w)))
 print('candidats :', len(cand), file=sys.stderr)
 
@@ -135,4 +138,5 @@ os.makedirs(os.path.dirname(args.out), exist_ok=True)
 with open(args.out, 'wb') as fh:
     fh.write(gzip.compress(data, compresslevel=9, mtime=0))
 multi = sum(1 for g in groups.values() if len(g) > 1)
+print('formes composées :', sum(1 for w in forms if '-' in w or "'" in w), file=sys.stderr)
 print('clés :', len(groups), '· clés à plusieurs formes :', multi, '· taille :', len(data), 'octets, compressé', os.path.getsize(args.out), file=sys.stderr)

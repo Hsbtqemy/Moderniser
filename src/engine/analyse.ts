@@ -22,13 +22,14 @@ import type { Doc } from './text';
 import { compileRule, formsOf, type CompiledRule, type RuleDef } from './rules';
 import { OLD_CHARS, type Lexicon } from './lexicon';
 
-export type Step = 'car' | 'ramistes' | 'graphie' | 'accents';
+export type Step = 'car' | 'ramistes' | 'graphie' | 'accents' | 'jonctions';
 
 export const STEPS: Array<{ id: Step; title: string; intro: string }> = [
   { id: 'car', title: 'Caractères', intro: 'Caractères anciens trouvés dans le texte.' },
   { id: 'ramistes', title: 'Lettres u/v et i/j', intro: 'Avant la distinction moderne, u et v, i et j s’employaient l’un pour l’autre.' },
   { id: 'graphie', title: 'Graphies', intro: 'Graphies anciennes fréquentes.' },
-  { id: 'accents', title: 'Accents', intro: 'En dernier, les accents d’après le lexique.' },
+  { id: 'accents', title: 'Accents', intro: 'Les accents d’après le lexique.' },
+  { id: 'jonctions', title: 'Jonctions', intro: 'Mots séparés dans le texte, liés aujourd’hui.' },
 ];
 
 type Spec = Omit<RuleDef, 'id' | 'prof'>;
@@ -160,6 +161,8 @@ export interface Analysis {
   evals: Map<string, Eval[]>;
   /** Formes toujours non reconnues après les propositions retenues. */
   remaining: FormEx[];
+  /** Forme de chaque forme d'origine (par numéro) après les propositions retenues. */
+  finalForms: string[];
   /** Entrées déjà couvertes par une règle existante. */
   present: Set<string>;
 }
@@ -384,7 +387,10 @@ export function analyse(
   }
   remaining.sort((a, b) => b.n - a.n);
 
-  return { forms: ids.length, words: doc.wordForm.length, manual: done?.size ?? 0, unknown: cache.base.unknown, chars: cache.base.chars, evals, remaining, present };
+  const finalForms = doc.forms.slice();
+  ids.forEach((f, i) => (finalForms[f] = cur[i]));
+
+  return { finalForms, forms: ids.length, words: doc.wordForm.length, manual: done?.size ?? 0, unknown: cache.base.unknown, chars: cache.base.chars, evals, remaining, present };
 }
 
 /**

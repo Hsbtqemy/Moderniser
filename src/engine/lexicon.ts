@@ -20,6 +20,13 @@ export function lexKey(w: string): string {
     .replace(/[\u0300-\u036f]/g, '');
 }
 
+/** Forme repliée pour reconnaître un mot sans tenir compte des accents ni du s long : « Là » → « la ». */
+export function fold(w: string): string {
+  // sans accent (la plupart des mots) : rien à décomposer
+  if (!/[^a-zA-Zſ]/.test(w)) return w.toLowerCase().replace(/ſ/g, 's');
+  return w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ſ/g, 's');
+}
+
 /** Caractère hors de l'usage moderne (ſ, õ, & …) : un mot qui en garde un n'est pas un mot moderne. */
 export const OLD_CHARS = /[^a-zàâäçéèêëîïôöùûüÿœæ'’-]/;
 
@@ -37,6 +44,8 @@ export class Lexicon {
    * mots), n'y figure pas : sa forme se retrouve dans `set`.
    */
   private readonly byKey = new Map<string, string[]>();
+  /** Formes composées de deux mots (peut-être, aujourd'hui), par mots repliés : « peut etre ». */
+  private readonly pairs = new Map<string, string[]>();
   /** Nombre maximal de formes partageant une même clé. */
   readonly maxVariants: number;
 
@@ -52,6 +61,15 @@ export class Lexicon {
       const w = raw.trim().toLowerCase();
       if (!w || w.startsWith('#') || this.set.has(w)) continue;
       this.set.add(w);
+      if (/[-'’]/.test(w)) {
+        const p = w.split(/[-'’]/);
+        if (p.length === 2 && p[0] && p[1]) {
+          const pk = fold(p[0]) + ' ' + fold(p[1]);
+          const l = this.pairs.get(pk);
+          if (l) l.push(w);
+          else this.pairs.set(pk, [w]);
+        }
+      }
       const k = lexKey(w);
       const list = groups.get(k);
       if (list === SELF) groups.set(k, [k, w]);
@@ -76,6 +94,11 @@ export class Lexicon {
 
   has(w: string): boolean {
     return this.set.has(w.toLowerCase());
+  }
+
+  /** Formes composées de deux mots, par mots repliés (« au dessus » → « au-dessus »). */
+  get compounds(): ReadonlyMap<string, readonly string[]> {
+    return this.pairs;
   }
 
   /** Formes modernes de même clé que `w`, sans `w` lui-même, la plus fréquente en premier. */

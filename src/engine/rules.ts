@@ -11,7 +11,7 @@
  * Une règle à variantes (« a → à / a ») propose plusieurs formes ; l'expert choisit.
  */
 
-import { EMPTY_LEXICON, Lexicon } from './lexicon';
+import { EMPTY_LEXICON, fold, Lexicon } from './lexicon';
 
 export type RuleKind = 'sub' | 'list' | 'lex' | 'join';
 /** Ce qui lie deux mots joints : trait d'union, rien (mots soudés) ou espace. */
@@ -80,11 +80,8 @@ export interface CompiledRule {
   join?(l: string, r: string, ol: string, or: string, vi: number): string | null;
   /** Jonction : premiers mots reconnus, sous forme repliée (voir `fold`). */
   joinFirst?: ReadonlySet<string>;
-}
-
-/** Forme repliée pour reconnaître un mot sans tenir compte des accents ni du s long : « Là » → « la ». */
-export function fold(w: string): string {
-  return w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ſ/g, 's');
+  /** Jonction : seconds mots reconnus, sous forme repliée. */
+  joinSecond?: ReadonlySet<string>;
 }
 
 export const LINK_TEXT: Record<Link, string> = { hyphen: '-', solid: '', space: ' ' };
@@ -219,20 +216,22 @@ export function compileRule(r: RuleDef, lexicon: Lexicon = EMPTY_LEXICON): Compi
     const R = classOf(r.right);
     const first = new Set<string>([...pairs.keys()].map((k) => k.slice(0, k.indexOf(' '))));
     if (R.size) for (const k of L.keys()) first.add(k);
+    const second = new Set<string>([...pairs.keys()].map((k) => k.slice(k.indexOf(' ') + 1)));
+    if (L.size) for (const k of R.keys()) second.add(k);
     let maxVars = 1;
     for (const v of pairs.values()) maxVars = Math.max(maxVars, v.length);
     const join = (l: string, rr: string, ol: string, or: string, vi: number): string | null => {
-      if (excluded(l, ol) || excluded(rr, or)) return null;
+      if (exc.size && (excluded(l, ol) || excluded(rr, or))) return null;
       const fl = fold(l);
       const fr = fold(rr);
-      const v = pairs.get(fl + ' ' + fr) ?? pairs.get(fold(ol) + ' ' + fold(or));
+      const v = pairs.get(fl + ' ' + fr) ?? (l === ol && rr === or ? undefined : pairs.get(fold(ol) + ' ' + fold(or)));
       if (v) return keepCase(l, v[vi] ?? v[0]);
       const ml = L.get(fl) ?? L.get(fold(ol));
       const mr = R.get(fr) ?? R.get(fold(or));
       if (ml === undefined || mr === undefined || vi > 0) return null;
       return keepCase(l, ml) + link + (link === '' ? mr : keepCase(rr, mr));
     };
-    return { ...base, maxVars, each: maxVars > 1 && r.choice === 'each', fn: identity, join, joinFirst: first };
+    return { ...base, maxVars, each: maxVars > 1 && r.choice === 'each', fn: identity, join, joinFirst: first, joinSecond: second };
   }
 
   if (r.kind === 'lex') {

@@ -78,3 +78,18 @@ Pour refaire la mesure :
 ```bash
 npm run bench -- --lexique chemin/vers/formes.txt
 ```
+
+## Jonctions d'après le lexique
+
+Même corpus, lexique fourni, mesuré dans Node.js :
+
+| Opération | Temps |
+|---|---|
+| Recherche des paires du texte (60 sûres, 936 occurrences ; 102 à trancher, 860 occurrences) | 55 à 80 ms |
+| Aperçu des deux règles de jonction, à froid | 190 à 230 ms |
+| Application ou annulation | < 5 ms |
+| Premier comptage des candidats, 13 règles dont 2 jonctions (`npm run bench`) | 430 à 500 ms |
+| Premier comptage, 26 règles (24 de l'assistant et 2 jonctions) | 600 à 650 ms, dont environ 455 ms sans les jonctions |
+| Comptages suivants, 26 règles | 280 à 440 ms |
+
+Avec toutes les règles de l'assistant, le tout premier comptage dépasse donc un peu la demi-seconde.

@@ -2,7 +2,7 @@ Lexique fourni avec l'atelier Moderniser
 ========================================
 
 fr-grammalecte.txt.gz : formes du français moderne, une par ligne (fichier
-texte compressé gzip). Il sert à la règle d'accents.
+texte compressé gzip). Il sert à la règle d'accents et aux jonctions.
 
 Formes
   Dictionnaire orthographique français Grammalecte, version 7.7,
@@ -15,8 +15,9 @@ Formes
 
   Le fichier est obtenu en fléchissant chaque entrée avec ses suffixes, en
   vérifiant chaque forme avec Hunspell, et en ne gardant que les formes en
-  minuscules faites de lettres seulement (sans noms propres, sigles, traits
-  d'union ni chiffres). Script : scripts/lexique/build.py.
+  minuscules faites de lettres, y compris les formes composées à trait d'union
+  ou à apostrophe (peut-être, aujourd'hui) ; sans noms propres, sigles ni
+  chiffres. Script : scripts/lexique/build.py.
 
 Ordre des variantes
   Dans une même clé sans accents (« a » : à, a ; « des » : des, dès, dés),
