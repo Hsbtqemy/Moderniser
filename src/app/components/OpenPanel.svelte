@@ -9,6 +9,12 @@
   // l'onglet demandé (accueil, lexique…) ; ensuite, celui qu'on choisit ici
   let tab = $state<Tab>((a.side?.kind === 'open' && a.side.tab) || 'texte');
   let err = $state('');
+  // reprendre dans le nouveau projet les règles de celui qui est ouvert
+  let withRules = $state(false);
+  const ownRules = $derived.by(() => {
+    void a.rev;
+    return a.reusableRules();
+  });
   let busy = $state(false);
 
   // texte
@@ -30,8 +36,8 @@
   let lex = $state.raw<{ name: string; words: string[] } | null>(null);
 
   const texts: Record<Tab, string> = {
-    texte: 'Word (.docx), OpenDocument (.odt), TEI (.xml) ou texte (.txt). Titres, paragraphes, citations, vers, notes, italique, gras et exposants sont repris.',
-    projet: 'Un projet enregistré (.moderniser.json) : texte, règles, décisions, journal et relecture.',
+    texte: 'Le texte à moderniser : Word (.docx), OpenDocument (.odt), TEI (.xml) ou texte (.txt). Titres, paragraphes, citations, vers, notes, italique, gras et exposants sont repris.',
+    projet: 'Un projet téléchargé (.moderniser.json) : texte, règles, décisions, journal et relecture.',
     profil: 'Un profil de règles (.json). S’il est déjà chargé, ses changements sont montrés avant la mise à jour.',
     lexique: 'Remplace le lexique fourni : une forme par ligne (.txt ou .gz), la plus fréquente d’abord parmi celles qui ne diffèrent que par les accents. Gardé dans ce navigateur, pas dans le projet.',
   };
@@ -85,14 +91,17 @@
     }
   }
 
-  function adopt() {
+  async function adopt() {
     err = '';
     try {
       if (tab === 'texte' && imp) {
-        // les règles et profils en cours passent au nouveau texte ; les décisions, non
-        const rules = a.engine ? a.engine.ruleDefs.map((r) => ({ ...r })) : [];
-        a.newProject(blocs, imp.meta, rules, a.profils);
-      } else if (tab === 'projet' && proj) a.openProject(proj);
+        const { meta } = imp;
+        const [bl, rules, profils] = [blocs, withRules ? ownRules.map((r) => ({ ...r })) : [], withRules ? a.profils : undefined];
+        if (!(await a.start(() => a.newProject(bl, meta, rules, profils)))) return;
+      } else if (tab === 'projet' && proj) {
+        const data = proj;
+        if (!(await a.start(() => a.openProject(data)))) return;
+      }
       else if (tab === 'profil' && prof) a.adoptProfile(prof.file, prof.plan);
       else if (tab === 'lexique' && lex) void a.setLexicon(lex.name, lex.words);
       clear();
@@ -102,42 +111,29 @@
     }
   }
 
-  function sample() {
-    clear();
-    try {
-      a.openSample();
-    } catch (x) {
-      err = (x as Error).message;
-    }
-  }
   const pick = (t: Tab) => {
     tab = t;
     clear();
   };
-  const OTHER: Record<Tab, string> = { texte: 'Texte', projet: 'Projet', profil: 'Profil de règles', lexique: 'Lexique' };
+  const TITLE: Record<Tab, string> = { texte: 'Nouveau projet', projet: 'Ouvrir un fichier de projet', profil: 'Profil ou lexique', lexique: 'Profil ou lexique' };
 
   const KIND_LABEL = { ajoutee: 'Ajoutée', 'modifiee-effet': 'Modifiée', 'modifiee-description': 'Description', retiree: 'Retirée' } as const;
 </script>
 
-<section aria-label="Ouvrir" class="io">
+<section aria-label={TITLE[tab]} class="io">
   <div class="top">
-    <h2 class="h2">Ouvrir</h2>
+    <h2 class="h2">{TITLE[tab]}</h2>
     <button type="button" class="btn-ghost icon-btn" aria-label="Fermer" onclick={() => (a.side = null)}><Icon name="close" /></button>
   </div>
-  {#if tab === 'texte' || tab === 'projet'}
-    <div role="group" aria-label="Que voulez-vous ouvrir ?" class="segs">
-      {#each [['texte', 'Un texte'], ['projet', 'Un projet commencé']] as [id, label] (id)}
+  {#if tab === 'profil' || tab === 'lexique'}
+    <div role="group" aria-label="Que voulez-vous charger ?" class="segs">
+      {#each [['profil', 'Profil de règles'], ['lexique', 'Lexique']] as [id, label] (id)}
         <button type="button" class="seg" aria-pressed={tab === id} onclick={() => pick(id as Tab)}>{label}</button>
       {/each}
     </div>
-  {:else}
-    <h3 class="kicker">{OTHER[tab]}</h3>
   {/if}
   <p class="note">{texts[tab]}</p>
   <label class="btn file">Choisir un fichier…<input class="sr-only" type="file" accept={accept[tab]} onchange={onFile} /></label>
-  {#if tab === 'texte' && a.engine}
-    <button type="button" class="btn-link" onclick={sample}>Essayer avec un exemple (Descartes, François de Sales)</button>
-  {/if}
   {#if tab === 'profil' && loaded.length && !prof}
     <dl class="dl">
       {#each loaded as p (p.id)}<div><dt>{p.nom}{p.version ? ' · v' + p.version : ''}</dt><dd>{count(p.n, 'règle')}</dd></div>{/each}
@@ -145,12 +141,6 @@
   {:else if tab === 'lexique' && !lex}
     <p class="note">{a.lexiconStatus === 'chargement' ? 'Chargement du lexique…' : a.lexiconName ? 'En service : ' + a.lexiconName + ', ' + count(a.lexicon.size, 'forme') + '.' : 'Aucun lexique en service.'}</p>
     {#if !a.lexiconBundled && a.lexiconStatus !== 'chargement'}<button type="button" class="btn-link" onclick={() => a.useBundledLexicon()}>Revenir au lexique fourni</button>{/if}
-  {/if}
-  {#if !imp && !proj && !prof && !lex}
-    <p class="note other">
-      Autres imports :
-      {#each (['texte', 'profil', 'lexique'] as Tab[]).filter((t) => t !== tab && !(t === 'texte' && tab === 'projet')) as t, i (t)}{#if i}{' · '}{/if}<button type="button" class="btn-link" onclick={() => pick(t)}>{t === 'texte' ? 'texte ou projet' : OTHER[t].toLowerCase()}</button>{/each}
-    </p>
   {/if}
   {#if busy}<p class="note">Lecture…</p>{/if}
   {#if err}<p class="note bad" role="alert">{err}</p>{/if}
@@ -187,13 +177,12 @@
       {/each}
     {/if}
     {#each imp.report.warns as wn (wn)}<p class="note warn">{wn}</p>{/each}
-    {#if a.engine}<p class="note">Remplace le texte en cours (enregistrez-le d’abord si besoin). Règles et profils sont gardés, pas les décisions.</p>{/if}
-    <div class="btns"><button type="button" class="btn-primary" disabled={!blocs.length} onclick={adopt}>Ouvrir ce texte</button><button type="button" class="btn" onclick={clear}>Annuler</button></div>
+    {#if ownRules.length}<label class="reuse"><input type="checkbox" bind:checked={withRules} />Reprendre {ownRules.length > 1 ? 'les ' + count(ownRules.length, 'règle') : 'la règle'} de « {a.textTitle} »</label>{/if}
+    <div class="btns"><button type="button" class="btn-primary" disabled={!blocs.length} onclick={adopt}>Commencer ce projet</button><button type="button" class="btn" onclick={clear}>Annuler</button></div>
   {/if}
 
   {#if proj}
     <p class="serif big">{projInfo}</p>
-    {#if a.engine}<p class="note">Le travail en cours sera remplacé : enregistrez-le d’abord si besoin.</p>{/if}
     <div class="btns"><button type="button" class="btn-primary" onclick={adopt}>Ouvrir ce projet</button><button type="button" class="btn" onclick={clear}>Annuler</button></div>
   {/if}
 
@@ -224,7 +213,7 @@
 <style>
   .io { display: flex; flex-direction: column; gap: 8px; }
   .io > :global(.btn-link), .file { align-self: flex-start; }
-  .other { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line-2); }
+  .reuse { display: flex; gap: 8px; align-items: center; margin-top: 8px; min-height: 28px; font-size: 13px; cursor: pointer; }
   .top { display: flex; justify-content: space-between; align-items: center; }
   .dl { margin: 0; font-size: 13px; }
   .dl div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line-2); }

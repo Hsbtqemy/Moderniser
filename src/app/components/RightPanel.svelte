@@ -14,7 +14,7 @@
   });
 </script>
 
-<aside class={["right", { wide: !a.engine }]} aria-label="Volet de travail">
+<aside class={["right", { wide: !a.engine || a.home }]} aria-label="Volet de travail">
   {#if a.side?.kind === 'open'}
     {#key a.side.tab}<OpenPanel />{/key}
   {:else if a.side?.kind === 'export'}

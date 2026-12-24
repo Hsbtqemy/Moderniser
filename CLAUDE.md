@@ -20,7 +20,7 @@ Il fait partie d'un projet plus large d'édition numérique (index, lexique, bib
 - **L'original n'est jamais modifié.** La version modernisée est un nouveau document, modifiable à la main.
 - **Toutes les périodes du français**, de l'ancien français à aujourd'hui, pas seulement le XVIIe siècle.
 - Gagner du temps : appliquer par phrase, par paragraphe ou au texte entier, chaque changement restant vérifiable.
-- Une personne, un texte. Le travail se reprend.
+- Une personne ; plusieurs projets, un texte chacun. Le travail se reprend.
 - Les règles s'écrivent **dans l'outil**. Le texte de l'utilisateur n'est pas communiqué ; pour les essais, prendre des textes libres (FreEM, XVe–XVIIIe siècles).
 - Pas de règle propre à un texte dans la configuration de base : le double « uu » est un exemple, c'est à l'utilisateur de le décider.
 
@@ -70,15 +70,16 @@ Fait :
 - **jonctions** : « celle ci » → « celle-ci », soudures, paires particulières ;
 - **jonctions d'après le lexique** : rubrique de l'assistant, formes sûres et cas à trancher (deux mots seulement ; « vis à vis », « c'est à dire » restent à faire) ;
 - **table des formes établies** : gardée dans le navigateur, commune à tous les textes, importable et téléchargeable (`.tsv`) ; elle donne au texte ouvert une règle de type liste, placée en tête, qui la suit toute seule (`syncForms`) et se désactive dans la table ; les mots déjà traités gardent leur forme. On l'enrichit par « Établir » sur la fiche d'un mot, en lignes ou par grille. Le contrôle de cohérence, avec « Unifier… », est en tête d'Exporter ;
-- **profils et lexique** : dans Ouvrir et Exporter. Les règles d'exemple ne viennent qu'avec le texte d'exemple ;
+- **profils et lexique** : « Profil ou lexique… », sous « Règles », et Exporter. Les règles d'exemple ne viennent qu'avec le texte d'exemple ;
 - **grille de paradigme** : saisie d'une liste par genre et nombre, cas sujet et cas régime en option ; formes modernes préremplies par Lexique 3, qui ne dit rien des cas : les formes anciennes sont proposées d'après le texte ou saisies par l'expert. Le moteur ne lit que la liste ;
 - **catalogue du moyen et de l'ancien français** dans l'assistant : abréviations (ꝑ, q̃, ⁊…), consonnes muettes (-ault, faict, doubte, ung), u/v et i/j après consonne, graphies (couraige, cueur, conme, biau, puet…). Pas de choix de période ni de profil de départ : une entrée ne se montre que si elle fait gagner des formes sans en abîmer bien plus (`worthShowing`) ; `ask` marque celles que le lexique juge mal (« deus → dus »), jamais cochées d'office. Les choix d'office sont jugés au bout de toutes les propositions (`spoiled`) : ce qui abîmerait un mot, ou un nom propre, devient une exception ; `FALSE_FRIENDS` (lexicon.ts) tient les faux amis du lexique (« mout » n'est pas « moût »). Mesuré sur FreEM (graphies attendues connues) et sur des textes médiévaux libres : OpenMedFr (CC BY-NC-SA, hors du dépôt), incunables et manuscrits Gallic(orpor)a (CC BY 4.0) ;
 - **une règle par proposition** : une règle `sub` peut enchaîner plusieurs remplacements (`more`, chacun avec sa position et son entourage) ; exceptions et vérifications sont communes. L'éditeur les liste et montre celui qu'on choisit ;
 - **éditeur replié** : Lexique et Jonction sous « Autre type… », les vérifications dans un volet à part, ouvert si l'une échoue ;
 - **mots collés** (`splits.ts`) : « lautre » → « l'autre », « quil » → « qu'il », avec les jonctions dans la rubrique « Mots à lier ou à couper ». Deux listes, placées en tête : une sûre, une au cas par cas (« cest », « quelle », « lune »). Hors des cas évidents, rien n'est proposé si le texte écrit d'ordinaire l'apostrophe (`writesSolid`) ; « l'autre » est connu si « autre » l'est.
 
-- **passe de finition** (critères et détecteur d’[Impeccable](https://github.com/pbakaus/impeccable), hors du dépôt) : liste des règles groupée par profil, portée en menu, écrans étroits (volets rétrécis sous 1 180 px, empilés sous 900 px), Échap ferme Ouvrir et Exporter. Un mot du texte est un `<span role="button">`, pas un `<button>` : sinon la ligne se coupe après « l’ ».
+- **passe de finition** (critères et détecteur d’[Impeccable](https://github.com/pbakaus/impeccable), hors du dépôt) : liste des règles groupée par profil, portée en menu, écrans étroits (volets rétrécis sous 1 180 px, empilés sous 900 px), Échap ferme les volets d’import et Exporter. Un mot du texte est un `<span role="button">`, pas un `<button>` : sinon la ligne se coupe après « l’ ».
 - **Exporter par usage** : lire et faire relire (Word ou OpenDocument, le second en révisions), publier (TEI) en vue, le reste sous « Autres ». La version se choisit partout avec les mêmes mots (« Modernisé », « Original », « Les deux ») ; « Les deux » n’existe qu’en TEI, car pour un document c’est « Faire relire ».
+- **Mes projets** (`Projects.svelte`) : page d’accueil, toujours accessible en haut à gauche. Chaque projet est gardé dans le navigateur sous son identifiant, sa fiche (`info:…`) à part, pour lister sans ouvrir les textes ; le travail d’avant la liste reste sous la clé `projet`. On ne quitte un projet qu’une fois enregistré (`leave`). Un nouveau projet part sans règles, sauf case cochée.
 
 Suite prévue : à décider avec l'utilisateur.
 

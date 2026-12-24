@@ -6,12 +6,13 @@
   import LeftPanel from './app/components/LeftPanel.svelte';
   import TextView from './app/components/TextView.svelte';
   import RightPanel from './app/components/RightPanel.svelte';
-  import Welcome from './app/components/Welcome.svelte';
+  import Projects from './app/components/Projects.svelte';
   import Icon from './app/components/Icon.svelte';
   import AnalyseDialog from './app/components/AnalyseDialog.svelte';
   import FormsDialog from './app/components/FormsDialog.svelte';
 
   let ready = $state(false);
+  const atHome = $derived(a.home || !a.engine);
 
   onMount(async () => {
     await a.restore();
@@ -24,10 +25,14 @@
     const data = a.projectData();
     if (!data) return;
     download(a.meta.file + '.moderniser.json', JSON.stringify(data), 'application/json');
-    void a.saveNow();
+    void a.downloaded();
   }
 
   function onKey(e: KeyboardEvent) {
+    if (atHome) {
+      if (e.key === 'Escape') a.side = null;
+      return;
+    }
     if (!a.engine || a.analyseOpen || a.formsOpen || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target as HTMLElement;
     const k = e.key;
@@ -66,7 +71,7 @@
 
 <svelte:window onkeydown={onKey} />
 <svelte:head>
-  <title>{a.engine ? a.textTitle + ' · ' : ''}Atelier de modernisation</title>
+  <title>{!ready ? '' : atHome ? 'Mes projets · ' : a.textTitle + ' · '}Atelier de modernisation</title>
 </svelte:head>
 
 <div class="app">
@@ -74,17 +79,18 @@
     <div class="brand">
       <span class="logo" aria-hidden="true"><Icon name="logo" size={18} /></span>
       <nav aria-label="Fil d’Ariane" class="crumbs">
-        <span class="muted">Atelier de modernisation</span>
-        {#if a.engine}
+        {#if atHome}
+          <span class="muted">Atelier de modernisation</span>
+        {:else}
+          <button type="button" class="btn home" onclick={() => a.goHome()}>Mes projets</button>
           <Icon name="chevron" size={14} />
           <h1>{a.textTitle} <span class="sub">{a.stats.words.toLocaleString('fr-FR')} mots</span></h1>
         {/if}
       </nav>
     </div>
     <div class="actions">
-      {#if a.saveNote}<span class="save"><span class="dot"></span>{a.saveNote}</span>{/if}
-      <button type="button" class="btn" aria-pressed={a.side?.kind === 'open'} onclick={() => { a.side = a.side?.kind === 'open' ? null : { kind: 'open' }; a.rightOpen = true; }}>Ouvrir…</button>
-      {#if a.engine}
+      {#if !atHome}
+        {#if a.saveNote}<span class="save"><span class="dot"></span>{a.saveNote}</span>{/if}
         <button type="button" class="btn" aria-pressed={a.side?.kind === 'export'} onclick={() => { a.side = a.side?.kind === 'export' ? null : { kind: 'export' }; a.rightOpen = true; }}>Exporter…</button>
         <button type="button" class="btn-primary" title="Télécharge le projet dans un fichier (.moderniser.json)" onclick={saveFile}>Enregistrer le projet</button>
       {/if}
@@ -101,8 +107,8 @@
   <div class="cols">
     {#if !ready}
       <p class="loading">Chargement…</p>
-    {:else if !a.engine}
-      <Welcome />
+    {:else if atHome}
+      <Projects />
       {#if a.side}<RightPanel />{/if}
     {:else}
       {#if a.leftOpen}<LeftPanel />{/if}
@@ -119,6 +125,7 @@
   .logo { flex: none; width: 32px; height: 32px; border-radius: 8px; background: var(--blue); color: #fff; display: flex; align-items: center; justify-content: center; }
   .crumbs { display: flex; align-items: center; gap: 6px; font-size: 14px; min-width: 0; color: var(--muted); }
   .muted { color: var(--muted); }
+  .home { flex: none; color: var(--ink); }
   h1 { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub { font-weight: 400; color: var(--muted); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

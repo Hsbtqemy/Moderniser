@@ -50,7 +50,7 @@ import {
   type SourceBlock,
   type TextMeta,
 } from '../io';
-import { del, get, put } from './storage';
+import { currentProject, del, deleteProject, FIRST_PROJECT, get, listProjects, markCurrent, put, putProject, type ProjectInfo } from './storage';
 import { BUNDLED_LEXICON, fetchBundledLexicon } from './lexicon-data';
 import { EXAMPLE_PROFILE, sampleBlocks, SAMPLE_NAME } from './sample';
 
@@ -108,7 +108,12 @@ const norm = (w: string) =>
 /** Changement de l'aperçu qui ne mène à aucun mot du lexique. */
 export type DeadEnd = { end: string; damage: boolean };
 
-const PROJECT_KEY = 'projet';
+/** Le texte d'exemple n'a qu'un projet : on le retrouve au lieu d'en refaire un. */
+export const SAMPLE_PROJECT = 'projet:exemple';
+const newId = () => 'projet:' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+/** Ne passent pas d'un projet à l'autre : la règle tirée de la table (chaque texte a la sienne) et les règles d'exemple. */
+const NOT_REUSED = [FORMS_PROFILE, EXAMPLE_PROFILE.profil.id];
+
 const LEXICON_KEY = 'lexique';
 const FORMS_KEY = 'formes';
 
@@ -165,6 +170,18 @@ export class Atelier {
 
   private seq = 1;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Changements pas encore enregistrés dans le navigateur, et enregistrement en cours. */
+  private unsaved = false;
+  private saving: Promise<void> = Promise.resolve();
+
+  // ------------------------------------------------------------ projets
+  /** Identifiant du projet ouvert dans ce navigateur. */
+  projectId = $state('');
+  /** Page « Mes projets » demandée ; le projet ouvert le reste derrière elle. */
+  home = $state(false);
+  projects = $state.raw<ProjectInfo[]>([]);
+  /** Projet en cours d'ouverture. */
+  opening = $state('');
 
   // ------------------------------------------------------------ valeurs dérivées
 
@@ -395,13 +412,17 @@ export class Atelier {
 
   // ------------------------------------------------------------ ouverture d'un texte, d'un projet
 
+  /** Règles qu'un nouveau projet peut reprendre : ni celles de la table, ni celles de l'exemple. */
+  reusableRules(): RuleDef[] {
+    return (this.engine?.ruleDefs ?? []).filter((r) => !NOT_REUSED.includes(r.prof ?? ''));
+  }
+
   newProject(blocs: SourceBlock[], meta: TextMeta, rules: RuleDef[] = [], profils: ProfileInfo[] = [TEXT_PROFILE]) {
     const doc = docFromSource(blocs);
-    // ni la règle tirée de la table pour le texte précédent, ni les règles d'exemple
-    const gone = [FORMS_PROFILE, EXAMPLE_PROFILE.profil.id];
-    rules = rules.filter((r) => !gone.includes(r.prof ?? ''));
-    profils = profils.filter((p) => !gone.includes(p.id));
+    rules = rules.filter((r) => !NOT_REUSED.includes(r.prof ?? ''));
+    profils = profils.filter((p) => !NOT_REUSED.includes(p.id));
     this.reset();
+    this.projectId = newId();
     this.blocs = blocs;
     this.meta = meta;
     this.profils = profils.some((p) => p.id === 'texte') ? profils : [...profils, TEXT_PROFILE];
@@ -414,8 +435,8 @@ export class Atelier {
 
   /** L'extrait de Descartes avec les règles d'exemple : on voit tout de suite des propositions. */
   openSample() {
-    const rules = this.engine ? this.engine.ruleDefs.map((r) => ({ ...r })) : [];
-    this.newProject(sampleBlocks(), { title: SAMPLE_NAME, source: 'FreEM Norm, CC BY 4.0', file: 'textes-essai' }, rules, this.profils);
+    this.newProject(sampleBlocks(), { title: SAMPLE_NAME, source: 'FreEM Norm, CC BY 4.0', file: 'textes-essai' });
+    this.projectId = SAMPLE_PROJECT;
     this.adoptProfile(EXAMPLE_PROFILE, null);
   }
 
@@ -451,9 +472,11 @@ export class Atelier {
     return defs.length;
   }
 
-  openProject(data: unknown) {
+  /** Ouvre un projet : gardé dans ce navigateur sous `id`, ou venu d'un fichier (il devient alors un projet de plus). */
+  openProject(data: unknown, id?: string) {
     const l = loadProject(data, this.lexicon);
     this.reset();
+    this.projectId = id ?? newId();
     this.blocs = l.blocs;
     this.meta = l.meta;
     const profils = l.profils.filter((p) => p.id !== FORMS_PROFILE);
@@ -467,7 +490,7 @@ export class Atelier {
       if (n >= this.seq) this.seq = n + 1;
     }
     this.syncForms();
-    this.touch(false);
+    this.touch(id === undefined);
     this.scrollTo(this.cur);
   }
 
@@ -492,18 +515,134 @@ export class Atelier {
     return saveProject(e, { meta: this.meta, blocs: this.blocs }, this.profils, { relus: [...this.reviewed], cur: this.cur });
   }
 
+  // ------------------------------------------------------------ projets gardés dans ce navigateur
+
+  private projectInfo(at: number): ProjectInfo {
+    const s = this.engine!.stats();
+    return { id: this.projectId, title: this.meta.title || 'Sans titre', words: s.words, modified: s.modified, at };
+  }
+
+  private async refreshProjects() {
+    let list: ProjectInfo[] = [];
+    try {
+      list = await listProjects();
+    } catch {
+      /* pas de stockage : il reste le projet ouvert */
+    }
+    if (this.engine && !list.some((p) => p.id === this.projectId)) list = [this.projectInfo(Date.now()), ...list];
+    this.projects = list;
+  }
+
+  async goHome() {
+    if (!this.leaveEdit()) return;
+    this.side = null;
+    this.hov = null;
+    this.home = true;
+    if (this.unsaved) await this.saveNow();
+    await this.refreshProjects();
+  }
+
+  /** Avant de quitter le projet ouvert : tout doit être enregistré. */
+  private async leave(): Promise<boolean> {
+    if (!this.engine) return true;
+    if (!this.leaveEdit()) return false;
+    if (this.unsaved) await this.saveNow();
+    await this.saving;
+    if (this.unsaved) this.notice = 'Le projet ouvert n’a pas pu être enregistré dans ce navigateur : téléchargez-le (« Enregistrer le projet ») avant d’en ouvrir un autre.';
+    return !this.unsaved;
+  }
+
+  /** Commence un projet (`open` le met en place) ; celui qui était ouvert reste dans la liste. */
+  async start(open: () => void): Promise<boolean> {
+    if (!(await this.leave())) return false;
+    open();
+    this.home = false;
+    return true;
+  }
+
+  async startSample() {
+    if (this.projects.some((p) => p.id === SAMPLE_PROJECT)) await this.openStored(SAMPLE_PROJECT);
+    else await this.start(() => this.openSample());
+  }
+
+  /** Reprend un projet de la liste. */
+  async openStored(id: string) {
+    if (this.opening) return;
+    if (this.engine && id === this.projectId) {
+      this.side = null;
+      this.home = false;
+      this.scrollTo(this.cur);
+      return;
+    }
+    this.opening = id;
+    try {
+      if (!(await this.leave())) return;
+      await this.load(id);
+      this.home = false;
+    } catch (err) {
+      this.notice = 'Ce projet n’a pas pu être ouvert : ' + (err as Error).message;
+    } finally {
+      this.opening = '';
+    }
+  }
+
+  private async load(id: string) {
+    const raw = await get<string>(id);
+    if (!raw) throw new Error('il n’est plus dans ce navigateur.');
+    this.openProject(JSON.parse(raw), id);
+    this.saveNote = 'Travail repris là où il en était';
+    // la date de dernière modification ne change pas ; sans fiche (travail d'avant la liste), on en fait une
+    const at = this.projects.find((p) => p.id === id)?.at || Date.now();
+    await markCurrent(this.projectInfo(at)).catch(() => {});
+  }
+
+  async removeProject(id: string) {
+    if (id === this.projectId) {
+      if (this.saveTimer) clearTimeout(this.saveTimer);
+      this.unsaved = false;
+      await this.saving;
+    }
+    try {
+      await deleteProject(id);
+    } catch (err) {
+      this.notice = 'Ce projet n’a pas pu être supprimé : ' + (err as Error).message;
+      return;
+    }
+    if (id === this.projectId) {
+      this.reset();
+      this.engine = null;
+      this.projectId = '';
+      this.saveNote = '';
+      this.home = true;
+    }
+    await this.refreshProjects();
+  }
+
+  /** Le projet vient d'être téléchargé : on peut le quitter même si le navigateur ne l'a pas gardé. */
+  async downloaded() {
+    await this.saveNow();
+    this.unsaved = false;
+  }
+
   private scheduleSave() {
+    this.unsaved = true;
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => void this.saveNow(), 600);
   }
 
   async saveNow() {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
     const data = this.projectData();
     if (!data) return;
+    const id = this.projectId;
+    this.unsaved = false;
+    const done = putProject(this.projectInfo(Date.now()), JSON.stringify(data));
+    this.saving = done.catch(() => {});
     try {
-      await put(PROJECT_KEY, JSON.stringify(data));
-      this.saveNote = 'Enregistré dans ce navigateur à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      await done;
+      if (id === this.projectId) this.saveNote = 'Enregistré dans ce navigateur à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
     } catch {
+      this.unsaved = true;
       this.saveNote = 'Enregistrement automatique impossible : pensez à télécharger le projet';
     }
   }
@@ -526,10 +665,11 @@ export class Atelier {
       this.notice = 'La table des formes établies n’a pas pu être lue dans ce navigateur.';
     }
     try {
-      const raw = await get<string>(PROJECT_KEY);
-      if (!raw) return false;
-      this.openProject(JSON.parse(raw));
-      this.saveNote = 'Travail repris là où il en était';
+      this.projects = await listProjects();
+      // `at` à 0 : le travail d'avant la liste des projets, à reprendre comme avant
+      const id = (await currentProject()) ?? this.projects.find((p) => p.id === FIRST_PROJECT && !p.at)?.id;
+      if (!id) return false;
+      await this.load(id);
       return true;
     } catch (err) {
       this.notice = 'Le travail enregistré dans ce navigateur n’a pas pu être repris : ' + (err as Error).message;
@@ -561,7 +701,7 @@ export class Atelier {
       this.lexiconStatus = 'pret';
     } catch (err) {
       this.lexiconStatus = 'erreur';
-      this.notice = 'Le lexique fourni n’a pas pu être chargé (' + (err as Error).message + ') : la règle d’accents ne propose rien. Vous pouvez charger un lexique depuis Ouvrir… › Lexique.';
+      this.notice = 'Le lexique fourni n’a pas pu être chargé (' + (err as Error).message + ') : la règle d’accents ne propose rien. Vous pouvez charger un lexique par « Profil ou lexique… ».';
     }
   }
 
@@ -639,6 +779,12 @@ export class Atelier {
   /** Formes modernes données dans le texte (mots traités, sans proposition en attente). */
   textForms() {
     return this.engine ? textForms(this.engine, this.forms, this.lexicon, FORMS_RULE) : [];
+  }
+
+  /** Volet d'import d'un profil de règles ou d'un lexique. */
+  openImport() {
+    this.side = { kind: 'open', tab: 'profil' };
+    this.rightOpen = true;
   }
 
   openForms() {
