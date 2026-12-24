@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fmt } from '../format';
   import { atelier as a } from '../state.svelte';
   import { incoherences } from '../../engine';
   import { contextParts } from '../../io';
@@ -10,7 +11,6 @@
   });
   const PAGE = 30;
   let shown = $state(PAGE);
-  const fmt = (n: number) => n.toLocaleString('fr-FR');
 
   function see(w: number) {
     a.select(w);
@@ -32,14 +32,14 @@
           {const c = $derived(contextParts(a.engine!, v.words[0], 6))}
           <div class="er">
             <span class="serif form">{v.form} <span class="muted small">×{fmt(v.words.length)}</span></span>
-            {#if b.variants.length > 1}<button type="button" class="btn" title="Voir l'aperçu : tout ramener à cette forme" onclick={() => a.previewUnify(b.old, v.form, words)}>Unifier…</button>{/if}
+            {#if b.variants.length > 1}<button type="button" class="btn" title="Voir l’aperçu : tout ramener à cette forme" onclick={() => a.previewUnify(b.old, v.form, words)}>Unifier…</button>{/if}
           </div>
           <button type="button" class="ctx serif" title="Voir dans le texte" onclick={() => see(v.words[0])}>…{c.left}<strong>{c.word}</strong>{c.right}…</button>
         {/each}
         {#each b.table.filter((f) => !b.variants.some((v) => v.form === f)) as f (f)}
           <div class="er">
             <span class="serif form">{f} <span class="muted small">forme de la table</span></span>
-            <button type="button" class="btn" title="Voir l'aperçu : tout ramener à cette forme" onclick={() => a.previewUnify(b.old, f, words)}>Unifier…</button>
+            <button type="button" class="btn" title="Voir l’aperçu : tout ramener à cette forme" onclick={() => a.previewUnify(b.old, f, words)}>Unifier…</button>
           </div>
         {/each}
       </section>
@@ -50,7 +50,7 @@
 
 <style>
   .coh { padding: 8px 0; border-bottom: 1px solid var(--line-2); }
-  summary { cursor: pointer; font-size: 13px; font-weight: 500; color: var(--again); }
+  summary { min-height: 28px; line-height: 28px; font-size: 13px; font-weight: 500; color: var(--again); }
   .entry { padding: 8px 0; border-top: 1px solid var(--line-2); }
   summary + .entry { border-top: 0; }
   .er { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

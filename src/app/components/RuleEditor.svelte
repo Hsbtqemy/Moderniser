@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { count, fmt } from '../format';
   import { atelier as a, CATS } from '../state.svelte';
   import { autoLabel, joinWords, samePart, subParts, type Context, type Link, type Position, type RuleDef, type SubPart } from '../../engine';
   import { untrack } from 'svelte';
@@ -194,11 +195,11 @@
 <section aria-label="Éditeur de règle" class="ed" onkeydown={onKey}>
   <div class="top">
     <h2 class="h2">{title}</h2>
-    <button type="button" class="btn-ghost icon-btn" aria-label="Fermer l'éditeur" onclick={() => a.closeEdit()}><Icon name="close" /></button>
+    <button type="button" class="btn-ghost icon-btn" aria-label="Fermer l’éditeur" onclick={() => a.closeEdit()}><Icon name="close" /></button>
   </div>
 
   {#if locked}
-    <p class="note">Règle du profil « {a.profileName(r.prof)} », verrouillée pour rester la même d'un texte à l'autre.</p>
+    <p class="note">Règle du profil « {a.profileName(r.prof)} », verrouillée pour rester la même d’un texte à l’autre.</p>
     <p class="serif big">{r.name || autoLabel(r)}</p>
     <p class="note">{a.profileName(r.prof)}{r.cat ? ' · ' + r.cat : ''}</p>
     <div class="btns">
@@ -233,20 +234,20 @@
         <label class="lab">Remplacer<input class="field field-serif" type="text" value={part.from ?? ''} oninput={(e) => typing(inPart({ from: val(e) }))} onchange={flush} placeholder="ſ" /></label>
         <label class="lab">par<input class="field field-serif" type="text" value={part.to ?? ''} oninput={(e) => typing(inPart({ to: val(e) }))} onchange={flush} placeholder="s" /></label>
       </div>
-      <p class="note">Variantes séparées par « / » : à / a.</p>
+      <p class="note">Variantes séparées par « / » : à / a.</p>
       <button type="button" class="btn-link self" onclick={addPart}>Ajouter un remplacement</button>
-      {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
+      {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
     {:else if r.kind === 'list'}
       {#if asGrid}
         <GridEditor grid={r.grid} oninput={typing} onchange={flush} onlines={() => { flush(); asGrid = false; }} />
       {:else}
-      <label class="lab">Une forme par ligne : ancienne = moderne. Variantes séparées par « / ».
+      <label class="lab">Une forme par ligne : ancienne = moderne. Variantes séparées par « / ».
         <textarea class="field field-serif" rows="5" value={r.list ?? ''} oninput={(e) => typing({ list: val(e), grid: undefined })} onchange={flush} placeholder="meſme = même"></textarea>
       </label>
       {#if r.grid}<p class="note">Modifier ces lignes abandonne la grille. <button type="button" class="btn-link" onclick={() => { flush(); asGrid = true; }}>Revenir à la grille</button></p>
       {:else if !gridBlocked}<button type="button" class="btn-link self" onclick={() => { flush(); asGrid = true; }}>Saisir par genre et nombre</button>{/if}
       {/if}
-      {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
+      {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
     {:else if r.kind === 'join'}
       <div class="two">
         <label class="lab">Premiers mots<input class="field field-serif" type="text" value={r.left ?? ''} oninput={(e) => typing({ left: val(e) })} onchange={flush} placeholder="celui celle ceux celles" /></label>
@@ -261,11 +262,11 @@
       <label class="lab">Autres paires (facultatif)
         <textarea class="field field-serif" rows="3" value={r.list ?? ''} oninput={(e) => typing({ list: val(e), grid: undefined })} onchange={flush} placeholder={'long temps = longtemps\nquoy que = quoique / quoi que'}></textarea>
       </label>
-      {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
+      {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
     {:else}
-      <p class="note">Accents d'après le lexique (premiere → première). Un mot qui existe n'est jamais touché.</p>
-      {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
-      <p class="note">{a.lexiconName ? 'Lexique : ' + a.lexiconName + ' (' + a.lexicon.size.toLocaleString('fr-FR') + ' formes).' : 'Aucun lexique chargé : voir Ouvrir… › Lexique.'}</p>
+      <p class="note">Accents d’après le lexique (premiere → première). Un mot qui existe n’est jamais touché.</p>
+      {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
+      <p class="note">{a.lexiconName ? 'Lexique : ' + a.lexiconName + ' (' + count(a.lexicon.size, 'forme') + ').' : 'Aucun lexique chargé : voir Ouvrir… › Lexique.'}</p>
     {/if}
 
     {#if hasVariants && !(r.kind === 'list' && r.grid)}
@@ -278,30 +279,30 @@
 
   {/if}
 
-  <div class="kicker">Effet sur le texte{#if live?.items.length}<span class="n">{' · '}{live.items.length.toLocaleString('fr-FR')} occurrence{live.items.length > 1 ? 's' : ''}</span>{/if}</div>
+  <div class="kicker">Effet sur le texte{#if live?.items.length}<span class="n">{' · '}{count(live.items.length, 'occurrence')}</span>{/if}</div>
   {#if !live || !live.items.length}
-    <p class="note">Aucun mot touché pour l'instant.</p>
+    <p class="note">Aucun mot touché pour l’instant.</p>
   {:else}
     <div class="groups">
       {#each groups.slice(0, groupsShown) as g (g.orig + g.after)}
         <div class="grp">
-          <span class="serif">{g.orig} → <strong>{g.after}</strong> <span class="n">×{g.n}</span></span>
+          <span class="serif">{g.orig} → <strong>{g.after}</strong> <span class="n">×{fmt(g.n)}</span></span>
           {#if !locked && r.kind !== 'join'}<button type="button" class="btn-link excl" aria-label={'Exclure ' + g.orig} onclick={() => set({ exc: [...new Set([...(r.exc ?? []), g.orig])] })}>Exclure</button>{/if}
         </div>
       {/each}
-      {#if groups.length > groupsShown}<button type="button" class="btn-link" onclick={() => (groupsShown += 30)}>Voir plus de formes ({groups.length - groupsShown})</button>{/if}
+      {#if groups.length > groupsShown}<button type="button" class="btn-link" onclick={() => (groupsShown += 30)}>Afficher la suite ({fmt(groups.length - groupsShown)})</button>{/if}
     </div>
   {/if}
-  {#if live?.waiting}<p class="note">+ {live.waiting} mot(s) après les règles du dessus.</p>{/if}
-  {#if live?.fixed}<p class="note">{live.fixed} mot(s) fixé(s) par une liste plus haut.</p>{/if}
-  {#if live?.skipped}<p class="note">{live.skipped} mot(s) corrigé(s) à la main : non touchés.</p>{/if}
+  {#if live?.waiting}<p class="note">+ {count(live.waiting, 'mot')} après les règles du dessus.</p>{/if}
+  {#if live?.fixed}<p class="note">{count(live.fixed, 'mot fixé', 'mots fixés')} par une liste plus haut.</p>{/if}
+  {#if live?.skipped}<p class="note">{count(live.skipped, 'mot corrigé', 'mots corrigés')} à la main, sans changement.</p>{/if}
 
   {#if a.editImpact.length}
     <p class="note warn">Mots déjà traités qui changeraient (enregistrer valide) :</p>
     {#each a.editImpact.slice(0, 8) as o (o.orig + o.was + o.now)}
-      <div class="grp serif">{o.orig} : <span class="muted">{o.was}</span> → <strong>{o.now}</strong> <span class="n">×{o.n}</span></div>
+      <div class="grp serif">{o.orig} : <span class="muted">{o.was}</span> → <strong>{o.now}</strong> <span class="n">×{fmt(o.n)}</span></div>
     {/each}
-    {#if a.editImpact.length > 8}<p class="note">… et {a.editImpact.length - 8} autre(s) forme(s).</p>{/if}
+    {#if a.editImpact.length > 8}<p class="note">… et {count(a.editImpact.length - 8, 'autre forme', 'autres formes')}.</p>{/if}
   {/if}
 
   <details class="opts" bind:open={optsOpen}>
@@ -316,7 +317,7 @@
       {/each}
     </div>
     {#if part.pos === 'word'}
-      <p class="note">Le mot entier est remplacé : l'entourage ne compte pas.</p>
+      <p class="note">Le mot entier est remplacé : l’entourage ne compte pas.</p>
     {:else}
       <div class="two">
         <label class="lab">Précédé de
@@ -354,7 +355,7 @@
     </div>
     {/if}
 
-  <div class="kicker">Ordre d'application</div>
+  <div class="kicker">Ordre d’application</div>
   <div class="btns">
     <button type="button" class="btn" disabled={idx <= 0} onclick={() => a.moveEdit(-1)}><Icon name="up" size={14} />Plus tôt</button>
     <button type="button" class="btn" disabled={idx < 0 || idx >= nRules - 1} onclick={() => a.moveEdit(1)}><Icon name="down" size={14} />Plus tard</button>
@@ -406,19 +407,19 @@
       <button type="submit" class="btn">Contre-exemple</button>
     </form>
   {/if}
-  {#if check.bad}<p class="note bad">{check.bad} vérification(s) en échec : la règle ne fait pas ce que ses exemples annoncent.</p>{/if}
+  {#if check.bad}<p class="note bad">{count(check.bad, 'vérification')} en échec : la règle ne fait pas ce que ses exemples annoncent.</p>{/if}
 
     </div>
   </details>
 
-  {#if applied}<p class="note">Déjà appliquée à {applied.toLocaleString('fr-FR')} mot(s).</p>{/if}
+  {#if applied}<p class="note">Déjà appliquée à {count(applied, 'mot')}.</p>{/if}
   <div class="btns save">
     {#if !locked}<button type="button" class="btn-primary" disabled={cantSave} title="Entrée" onclick={save}>{ed.isNew ? 'Créer la règle' : 'Enregistrer'}</button>{/if}
-    {#if locked && !r.off}<button type="button" class="btn-primary" onclick={() => a.saveEdit()}>Voir l'aperçu</button>{/if}
+    {#if locked && !r.off}<button type="button" class="btn-primary" onclick={() => a.saveEdit()}>Voir l’aperçu</button>{/if}
     <button type="button" class="btn" onclick={() => a.closeEdit()}>{locked ? 'Fermer' : 'Annuler'}</button>
     {#if !locked && !ed.isNew && !applied}<button type="button" class="btn-ghost btn-danger" onclick={() => a.deleteEdit()}>Supprimer</button>{/if}
   </div>
-  {#if ed.isNew}<p class="note">Rien ne s'applique avant l'aperçu.</p>{/if}
+  {#if ed.isNew}<p class="note">Rien ne s’applique avant l’aperçu.</p>{/if}
 </section>
 
 <style>
@@ -429,7 +430,7 @@
   .big { font-size: 19px; margin: 0; }
   .btns { display: flex; flex-wrap: wrap; gap: 8px; }
   .chk { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--ink-2); }
-  .chk input { margin-top: 3px; accent-color: var(--blue); }
+  .chk input { margin-top: 1px; }
   .groups { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
   .grp { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line-2); font-size: 13px; }
   .grp .serif, .grp.serif { font-size: 16px; }
@@ -447,13 +448,14 @@
   .part.on .pl { color: var(--ink); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border: 1px solid var(--line); border-radius: 12px; font-size: 15px; }
-  .x { border: 0; background: transparent; color: var(--muted); padding: 2px; display: inline-flex; border-radius: 4px; }
+  .x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
   .x:hover { background: var(--seg); color: var(--ink); }
   .add { display: flex; gap: 6px; }
+  .add .btn { flex: none; }
   .save { margin-top: 12px; }
   .opts { margin-top: 12px; border-top: 1px solid var(--line-2); padding-top: 8px; }
   .checks { margin-top: 0; }
-  .opts summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-2); min-height: 32px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .opts summary { font-size: 13px; font-weight: 600; color: var(--ink-2); min-height: 32px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
   .opts summary .note { font-weight: 400; }
   .optbody { display: flex; flex-direction: column; gap: 8px; padding-bottom: 4px; }
 </style>

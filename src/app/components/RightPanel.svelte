@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fmt } from '../format';
   import { atelier as a } from '../state.svelte';
   import OpenPanel from './OpenPanel.svelte';
   import ExportPanel from './ExportPanel.svelte';
@@ -13,7 +14,7 @@
   });
 </script>
 
-<div class={["right", { wide: !a.engine }]} aria-label="Volet de travail">
+<aside class={["right", { wide: !a.engine }]} aria-label="Volet de travail">
   {#if a.side?.kind === 'open'}
     {#key a.side.tab}<OpenPanel />{/key}
   {:else if a.side?.kind === 'export'}
@@ -26,7 +27,7 @@
 
   {#if a.sug && !a.side && !a.edit}
     <section class="sug">
-      <div>« <em class="serif">{a.sug.orig}</em> » apparaît encore <strong>{a.sug.words.length}</strong> fois. Appliquer aussi « <em class="serif">{a.sug.text}</em> » ailleurs ?</div>
+      <div>« <em class="serif">{a.sug.orig}</em> » apparaît encore <strong>{fmt(a.sug.words.length)}</strong> fois. Appliquer aussi « <em class="serif">{a.sug.text}</em> » ailleurs ?</div>
       <div class="btns">
         <button type="button" class="btn" onclick={() => a.previewSuggestion()}>Voir ces occurrences</button>
         <button type="button" class="btn-ghost" onclick={() => (a.sug = null)}>Non merci</button>
@@ -47,7 +48,7 @@
       {#if a.tab === 'journal' && nOps}<Journal />{:else}<Preview />{/if}
     </section>
   {/if}
-</div>
+</aside>
 
 <style>
   .right { flex: 0 0 380px; min-width: 0; border-left: 1px solid var(--line); background: #fff; display: flex; flex-direction: column; overflow-y: auto; }
@@ -57,4 +58,10 @@
   .sug .serif { font-size: 15px; }
   .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .work { flex: 1; display: flex; flex-direction: column; gap: 12px; border-bottom: 0 !important; }
+  @media (max-width: 1179px) {
+    .right { flex-basis: 330px; }
+  }
+  @media (max-width: 899px) {
+    .right, .right.wide { flex: 0 1 auto; max-height: 45%; border-left: 0; border-top: 1px solid var(--line); }
+  }
 </style>

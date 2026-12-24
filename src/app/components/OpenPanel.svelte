@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { count } from '../format';
   import { atelier as a, type OpenTab } from '../state.svelte';
   import { applyRoles, readTextFile, ROLE_NAMES, type ImportResult, type ProfileFile, type ProfileUpdatePlan, type RoleChoice, type SourceBlock } from '../../io';
   import { gunzipIfNeeded, lexiconLines } from '../lexicon-data';
@@ -70,7 +71,7 @@
           if (data?.format !== 'moderniser/projet') throw new Error('Ce fichier n’est pas un projet Moderniser.');
           proj = data;
           const n = data.texte?.blocs?.length ?? 0;
-          projInfo = (data.texte?.meta?.title ?? 'Sans titre') + ' · ' + n + ' blocs · ' + (data.regles?.length ?? 0) + ' règles · ' + (data.etat?.journal?.length ?? 0) + ' opérations';
+          projInfo = (data.texte?.meta?.title ?? 'Sans titre') + ' · ' + count(n, 'bloc') + ' · ' + count(data.regles?.length ?? 0, 'règle') + ' · ' + count(data.etat?.journal?.length ?? 0, 'opération');
         } else {
           if (!a.engine) throw new Error('Ouvrez d’abord un texte : le profil s’y ajoutera.');
           prof = a.planProfile(data);
@@ -133,16 +134,16 @@
     <h3 class="kicker">{OTHER[tab]}</h3>
   {/if}
   <p class="note">{texts[tab]}</p>
-  <input type="file" accept={accept[tab]} onchange={onFile} aria-label="Choisir un fichier" />
-  {#if tab === 'texte'}
+  <label class="btn file">Choisir un fichier…<input class="sr-only" type="file" accept={accept[tab]} onchange={onFile} /></label>
+  {#if tab === 'texte' && a.engine}
     <button type="button" class="btn-link" onclick={sample}>Essayer avec un exemple (Descartes, François de Sales)</button>
   {/if}
   {#if tab === 'profil' && loaded.length && !prof}
     <dl class="dl">
-      {#each loaded as p (p.id)}<div><dt>{p.nom}{p.version ? ' · v' + p.version : ''}</dt><dd>{p.n} règle(s)</dd></div>{/each}
+      {#each loaded as p (p.id)}<div><dt>{p.nom}{p.version ? ' · v' + p.version : ''}</dt><dd>{count(p.n, 'règle')}</dd></div>{/each}
     </dl>
   {:else if tab === 'lexique' && !lex}
-    <p class="note">{a.lexiconStatus === 'chargement' ? 'Chargement du lexique…' : a.lexiconName ? 'En service : ' + a.lexiconName + ', ' + a.lexicon.size.toLocaleString('fr-FR') + ' formes.' : 'Aucun lexique en service.'}</p>
+    <p class="note">{a.lexiconStatus === 'chargement' ? 'Chargement du lexique…' : a.lexiconName ? 'En service : ' + a.lexiconName + ', ' + count(a.lexicon.size, 'forme') + '.' : 'Aucun lexique en service.'}</p>
     {#if !a.lexiconBundled && a.lexiconStatus !== 'chargement'}<button type="button" class="btn-link" onclick={() => a.useBundledLexicon()}>Revenir au lexique fourni</button>{/if}
   {/if}
   {#if !imp && !proj && !prof && !lex}
@@ -161,7 +162,7 @@
     </dl>
     {#if imp.report.styles.length}
       <div class="kicker">Styles et rôles</div>
-      <p class="note">Rôle de chaque style, deviné d'après son nom : corrigez au besoin.</p>
+      <p class="note">Rôle de chaque style, deviné d’après son nom : corrigez au besoin.</p>
       {#each imp.report.styles as sr (sr.name)}
         <div class="srow">
           <div class="sl">
@@ -178,7 +179,7 @@
     {#each blocs.slice(0, STRUCT_MAX) as sb, i (i)}
       <div class="struct"><span class="role">{roleOf(sb)}</span><span class="serif st">{sb.runs.map((r) => ('t' in r ? r.t : '[' + r.call + ']')).join('').slice(0, 90)}</span></div>
     {/each}
-    {#if blocs.length > STRUCT_MAX}<p class="note">… et {blocs.length - STRUCT_MAX} autres blocs.</p>{/if}
+    {#if blocs.length > STRUCT_MAX}<p class="note">… et {count(blocs.length - STRUCT_MAX, 'autre bloc', 'autres blocs')}.</p>{/if}
     {#if imp.report.chars.length}
       <div class="kicker">Caractères à surveiller</div>
       {#each imp.report.chars as ch (ch.c)}
@@ -186,28 +187,28 @@
       {/each}
     {/if}
     {#each imp.report.warns as wn (wn)}<p class="note warn">{wn}</p>{/each}
-    {#if a.engine}<p class="note">Remplace le texte en cours (enregistrez-le d'abord si besoin). Règles et profils sont gardés, pas les décisions.</p>{/if}
+    {#if a.engine}<p class="note">Remplace le texte en cours (enregistrez-le d’abord si besoin). Règles et profils sont gardés, pas les décisions.</p>{/if}
     <div class="btns"><button type="button" class="btn-primary" disabled={!blocs.length} onclick={adopt}>Ouvrir ce texte</button><button type="button" class="btn" onclick={clear}>Annuler</button></div>
   {/if}
 
   {#if proj}
     <p class="serif big">{projInfo}</p>
-    {#if a.engine}<p class="note">Le travail en cours sera remplacé : enregistrez-le d'abord si besoin.</p>{/if}
+    {#if a.engine}<p class="note">Le travail en cours sera remplacé : enregistrez-le d’abord si besoin.</p>{/if}
     <div class="btns"><button type="button" class="btn-primary" onclick={adopt}>Ouvrir ce projet</button><button type="button" class="btn" onclick={clear}>Annuler</button></div>
   {/if}
 
   {#if prof}
     <h3 class="kicker">{prof.file.profil.nom}{prof.file.profil.version ? ' · v' + prof.file.profil.version : ''}</h3>
     {#if !prof.plan}
-      <p class="note">Nouveau profil : {prof.file.regles.length} règle(s), placées avant les règles propres à ce texte. Rien n'est appliqué : chaque règle s'utilise par son aperçu.</p>
+      <p class="note">Nouveau profil : {count(prof.file.regles.length, 'règle')}, avant les règles propres à ce texte. Rien n’est appliqué : chaque règle s’utilise par son aperçu.</p>
     {:else}
-      <p class="note">Ce profil est déjà chargé. Changements de cette version ({prof.plan.identical} règle(s) identique(s)) :</p>
+      <p class="note">Ce profil est déjà chargé. Changements de cette version ({count(prof.plan.identical, 'règle identique', 'règles identiques')}) :</p>
       {#each prof.plan.changes as d (d.kind + d.id)}
         <div class="diff"><span class="tag {d.kind}">{KIND_LABEL[d.kind]}</span><span class="serif">{d.label}</span>{#if d.fields}<span class="note">{d.fields.join(', ')}</span>{/if}</div>
       {/each}
       {#if !prof.plan.changes.length}<p class="note">Aucun changement.</p>{/if}
       {#if prof.plan.frozen.length}
-        <p class="note warn">{prof.plan.frozen.length} mot(s) déjà traité(s) changeraient de forme : ils gardent leur forme actuelle, marquée « conservée ».</p>
+        <p class="note warn">{count(prof.plan.frozen.length, 'mot déjà traité garde sa', 'mots déjà traités gardent leur')} forme actuelle, marquée « conservée », au lieu de suivre le profil.</p>
         {#each prof.plan.frozen.slice(0, 6) as f (f.w)}<p class="note serif fr">{f.kept} (et non {f.would})</p>{/each}
       {/if}
     {/if}
@@ -215,14 +216,14 @@
   {/if}
 
   {#if lex}
-    <p class="note">{lex.name} : {lex.words.length.toLocaleString('fr-FR')} formes.</p>
+    <p class="note">{lex.name} : {count(lex.words.length, 'forme')}.</p>
     <div class="btns"><button type="button" class="btn-primary" onclick={adopt}>Utiliser ce lexique</button><button type="button" class="btn" onclick={clear}>Annuler</button></div>
   {/if}
 </section>
 
 <style>
   .io { display: flex; flex-direction: column; gap: 8px; }
-  .io > :global(.btn-link) { align-self: flex-start; }
+  .io > :global(.btn-link), .file { align-self: flex-start; }
   .other { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line-2); }
   .top { display: flex; justify-content: space-between; align-items: center; }
   .dl { margin: 0; font-size: 13px; }
@@ -241,9 +242,9 @@
   .btns { display: flex; gap: 8px; margin-top: 8px; }
   .diff { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--line-2); }
   .diff .serif { font-size: 15px; }
-  .tag { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px; background: var(--seg); }
+  .tag { font-size: 12px; font-weight: 600; padding: 1px 6px; border-radius: 4px; background: var(--seg); }
   .tag.ajoutee { background: var(--green-bg); color: var(--green); }
-  .tag.retiree { background: #fbe9e7; color: var(--red); }
+  .tag.retiree { background: var(--red-bg); color: var(--red); }
   .tag.modifiee-effet { background: var(--again-bg); color: var(--again); }
   .fr { margin: 0; font-size: 15px; }
 </style>

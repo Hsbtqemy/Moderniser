@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { count } from '../format';
   import { atelier as a } from '../state.svelte';
   import { download } from '../storage';
   import { exportDocx, exportPendingTsv, exportPlainText, exportReport, exportTei, exportTeiPair, pendingRows, saveProfile, writeZip, type DocxMode } from '../../io';
@@ -51,7 +52,7 @@
       if (fmt === 'tsv') {
         const rows = pendingRows(e, scope);
         const x = exportPendingTsv(rows);
-        return { name: base + '-en-attente.tsv', data: x, type: 'text/tab-separated-values;charset=utf-8', view: x, summary: rows.length + ' proposition(s) non tranchée(s).' };
+        return { name: base + '-en-attente.tsv', data: x, type: 'text/tab-separated-values;charset=utf-8', view: x, summary: count(rows.length, 'proposition non tranchée', 'propositions non tranchées') + '.' };
       }
       if (fmt === 'report') {
         const x = exportReport(e, a.meta, { profileNames: names });
@@ -62,10 +63,10 @@
         return { name: base + '-modernise.txt', data: x, type: 'text/plain;charset=utf-8', view: x, summary: 'Texte brut modernisé.' };
       }
       const info = a.profils.find((p) => p.id === profId) ?? a.profils[0];
-      const pf = saveProfile(e, info.id === 'texte' ? { id: 'texte-' + a.meta.file, nom: 'Règles de « ' + a.meta.title + ' »', version: '1' } : info);
+      const pf = saveProfile(e, info.id === 'texte' ? { id: 'texte-' + a.meta.file, nom: 'Règles de « ' + a.meta.title + ' »', version: '1' } : info);
       if (info.id === 'texte') pf.regles = e.ruleDefs.filter((r) => !r.prof || r.prof === 'texte').map((r) => ({ ...r, prof: pf.profil.id, off: undefined }));
       const x = JSON.stringify(pf, null, 2);
-      return { name: 'profil-' + pf.profil.id + '.json', data: x, type: 'application/json', view: x, summary: pf.regles.length + ' règle(s).' };
+      return { name: 'profil-' + pf.profil.id + '.json', data: x, type: 'application/json', view: x, summary: count(pf.regles.length, 'règle') + '.' };
     } catch (err) {
       return { name: '', data: '', type: '', view: '', summary: 'Export impossible : ' + (err as Error).message };
     }
@@ -112,7 +113,7 @@
       {/each}
     </div>
   {/if}
-  {#if fmtInfo.scope}<p class="note">Partie exportée : <strong>{a.scopeName(a.scope)}</strong> · se règle à gauche, sous « Travailler sur »</p>{/if}
+  {#if fmtInfo.scope}<p class="note">Partie exportée : <strong>{a.scopeName(a.scope)}</strong> · se règle à gauche, sous « Travailler sur »</p>{/if}
   {#if out}
     <p class="note">{out.summary}</p>
     <pre class="view" aria-label="Aperçu du fichier">{out.view.slice(0, VIEW_MAX)}{out.view.length > VIEW_MAX ? '\n…' : ''}</pre>
@@ -128,12 +129,13 @@
   .io { display: flex; flex-direction: column; gap: 8px; }
   .top { display: flex; justify-content: space-between; align-items: center; }
   fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-  .fmt { display: flex; gap: 8px; align-items: flex-start; padding: 6px 4px; border-radius: 6px; cursor: pointer; }
+  .fmt { display: flex; gap: 8px; align-items: flex-start; margin: 0 -8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
   .fmt:hover { background: var(--hover); }
-  .fmt input { margin-top: 3px; accent-color: var(--blue); }
+  .fmt input { margin-top: 1px; }
   .fmt > span { display: flex; flex-direction: column; }
   .fl { font-size: 13px; font-weight: 500; }
   .fmt .note { margin: 0; }
   .view { margin: 0; max-height: 300px; overflow: auto; padding: 10px; background: var(--paper-2); border: 1px solid var(--line); border-radius: 6px; font-size: 11px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
   .btns { display: flex; align-items: center; gap: 10px; }
+  .btns .note { margin: 0; overflow-wrap: anywhere; }
 </style>

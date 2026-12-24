@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { count, fmt } from '../format';
   import { atelier as a, type DeadEnd } from '../state.svelte';
   import { ALL_RULES } from '../../engine';
   import { contextParts } from '../../io';
@@ -121,28 +122,28 @@
   {#if !pv && !nRules}
     <h2 class="h2">Premiers pas</h2>
     <ol class="steps">
-      <li><strong>Écrire des règles</strong> : laissez l'atelier <button type="button" class="btn-link" onclick={() => a.openAnalyse()}>analyser le texte</button> et proposer des règles chiffrées, ou écrivez-les vous-même (bouton <em>Nouvelle règle</em> à gauche, par exemple «&nbsp;ſ&nbsp;» remplacé par «&nbsp;s&nbsp;»).</li>
-      <li><strong>Vérifier l'aperçu</strong> : chaque changement proposé s'affiche ici, avec son contexte. Décochez ceux qui ne conviennent pas.</li>
+      <li><strong>Écrire des règles</strong> : laissez l’atelier <button type="button" class="btn-link" onclick={() => a.openAnalyse()}>analyser le texte</button> et proposer des règles chiffrées, ou écrivez-les vous-même (bouton <em>Nouvelle règle</em> à gauche, par exemple « ſ » remplacé par « s »).</li>
+      <li><strong>Vérifier l’aperçu</strong> : chaque changement proposé s’affiche ici, avec son contexte. Décochez ceux qui ne conviennent pas.</li>
       <li><strong>Appliquer</strong> : seuls les changements cochés passent dans la version modernisée. Tout reste annulable.</li>
     </ol>
     <p class="note">Un mot se corrige aussi à la main : cliquez dessus dans la colonne de droite du texte.</p>
   {:else if !pv}
-    {#if a.props.list.length}<button type="button" class="btn-primary self" onclick={() => a.openPreview(ALL_RULES)}>Vérifier les changements</button>{/if}
+    {#if a.props.list.length && !(a.leftOpen && a.leftTab === 'regles')}<button type="button" class="btn-primary self" onclick={() => a.openPreview(ALL_RULES)}>Vérifier les changements</button>{/if}
     <p class="note">Cliquez sur une règle pour ne voir que ses changements, ou sur un mot pour le corriger.</p>
     <p class="note">Ce qui reste à moderniser : <button type="button" class="btn-link" onclick={() => a.openAnalyse()}>analyser le texte</button>.</p>
   {:else}
     <div class="label serif">{pv.label}</div>
-    <div class="note">{pv.kind === 'rule' ? a.scopeName(pv.scope) : pv.unify ? 'Occurrences à unifier' : 'Autres occurrences'} · {nSel.toLocaleString('fr-FR')} retenu{nSel > 1 ? 's' : ''} sur {total.toLocaleString('fr-FR')}</div>
-    {#if depsAll.length}<div class="note warn">À appliquer d'abord, le résultat en dépend : {depsAll.join(', ')}.</div>{/if}
-    {#if res?.waiting}<div class="note">+ {res.waiting.toLocaleString('fr-FR')} mot(s) après les règles du dessus.</div>{/if}
-    {#if res?.fixed}<div class="note">{res.fixed.toLocaleString('fr-FR')} mot(s) fixé(s) par une liste plus haut : non touchés.</div>{/if}
-    {#if nTodo}<div class="note warn">{nTodo.toLocaleString('fr-FR')} mot(s) attendent le choix d'une variante.</div>{/if}
-    {#if res?.skipped}<div class="note">{res.skipped} mot(s) corrigé(s) à la main : non touchés.</div>{/if}
+    <div class="note">{pv.kind === 'rule' ? a.scopeName(pv.scope) : pv.unify ? 'Occurrences à unifier' : 'Autres occurrences'} · {fmt(nSel)} retenu{nSel > 1 ? 's' : ''} sur {fmt(total)}</div>
+    {#if depsAll.length}<div class="note warn">À appliquer d’abord, le résultat en dépend : {depsAll.join(', ')}.</div>{/if}
+    {#if res?.waiting}<div class="note">+ {count(res.waiting, 'mot')} après les règles du dessus.</div>{/if}
+    {#if res?.fixed}<div class="note">{count(res.fixed, 'mot fixé', 'mots fixés')} par une liste plus haut.</div>{/if}
+    {#if nTodo}<div class="note warn">{count(nTodo, 'mot attend', 'mots attendent')} le choix d’une variante.</div>{/if}
+    {#if res?.skipped}<div class="note">{count(res.skipped, 'mot corrigé', 'mots corrigés')} à la main, sans changement.</div>{/if}
 
     <div class="tools">
       <button type="button" class="btn-link" onclick={() => a.setAllPreview(true)}>Tout cocher</button>
       <button type="button" class="btn-link" onclick={() => a.setAllPreview(false)}>Tout décocher</button>
-      {#if nDamageKept}<button type="button" class="btn-link" title="Sans ce changement, le mot serait reconnu au bout des règles ; avec, il ne l'est plus." onclick={() => a.excludeDamage()}>Décocher les {nDamageKept.toLocaleString('fr-FR')} qui abîment un mot</button>{/if}
+      {#if nDamageKept}<button type="button" class="btn-link" title="Sans ce changement, le mot serait reconnu au bout des règles ; avec, il ne l’est plus." onclick={() => a.excludeDamage()}>Décocher les {fmt(nDamageKept)} qui abîment un mot</button>{/if}
     </div>
     <div class={["tbl", { titled }]}>
       {#each rows.slice(0, shownN) as r, i (r.key)}
@@ -159,7 +160,7 @@
           <input type="checkbox" checked={nKept === r.words.length} indeterminate={nKept > 0 && nKept < r.words.length} disabled={r.each && !r.words.some((w) => choices?.has(w))} onchange={(e) => a.keepPreview(r.words, (e.target as HTMLInputElement).checked)} aria-label={'Garder ' + r.before + ' → ' + r.forms.join(' / ')} />
           <div class="chg">
             <button type="button" class="head serif" aria-expanded={isOpen} title={isOpen ? 'Replier' : 'Voir dans le texte'} onclick={() => { wordsShown = 30; toggle(r.key); }}>
-              <span><span class="muted">{r.before}</span> → <strong>{r.forms[ch ?? 0] === undefined || (r.each && ch === undefined) ? '?' : r.forms[ch ?? 0]}</strong></span><span class="n">{r.words.length > 1 ? '×' + r.words.length.toLocaleString('fr-FR') : ''}</span>
+              <span><span class="muted">{r.before}</span> → <strong>{r.forms[ch ?? 0] === undefined || (r.each && ch === undefined) ? '?' : r.forms[ch ?? 0]}</strong></span><span class="n">{r.words.length > 1 ? '×' + fmt(r.words.length) : ''}</span>
             </button>
             {#if r.forms.length > 1}{@render variants(r, r.words, ch)}{/if}
             {#if r.deps.length}<div class="small warn">après {r.deps.join(', ')} : {r.depForm}</div>{/if}
@@ -171,17 +172,17 @@
                   <div>{@render context(r, w)}{#if r.each && r.words.length > 1}{@render variants(r, [w], choices?.get(w))}{/if}</div>
                 </div>
               {/each}
-              {#if r.words.length > wordsShown}<button type="button" class="btn-link" onclick={() => (wordsShown += PAGE)}>Afficher la suite ({(r.words.length - wordsShown).toLocaleString('fr-FR')})</button>{/if}
+              {#if r.words.length > wordsShown}<button type="button" class="btn-link" onclick={() => (wordsShown += PAGE)}>Afficher la suite ({fmt(r.words.length - wordsShown)})</button>{/if}
             {:else if r.rank < 3}{@render context(r, r.words[0])}{/if}
           </div>
         </div>
       {/each}
       {#if rows.length > shownN}
-        <button type="button" class="btn-link more" onclick={() => (shownN += PAGE)}>Afficher la suite ({(rows.length - shownN).toLocaleString('fr-FR')} non affichés, retenus sauf décochage)</button>
+        <button type="button" class="btn-link more" onclick={() => (shownN += PAGE)}>Afficher la suite ({fmt(rows.length - shownN)} non affichés, retenus sauf décochage)</button>
       {/if}
     </div>
     <div class="act">
-      <button type="button" class="btn-primary" disabled={!nSel} onclick={apply} onkeydown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()} {@attach focusOn(focusKey)}>Appliquer ({nSel.toLocaleString('fr-FR')})</button>
+      <button type="button" class="btn-primary" disabled={!nSel} onclick={apply} onkeydown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()} {@attach focusOn(focusKey)}>Appliquer ({fmt(nSel)})</button>
       <button type="button" class="btn" onclick={() => a.discardPreview()}>Fermer</button>
     </div>
   {/if}
@@ -196,20 +197,20 @@
   .tbl { border-top: 1px solid var(--line); margin: 0 -16px; overflow-x: auto; }
   .n { font-family: var(--sans); font-size: 12px; font-weight: 400; color: var(--muted); }
   .line { display: flex; gap: 8px; padding: 4px 16px; border-bottom: 1px solid var(--line-2); }
-  .line input { flex: none; align-self: flex-start; width: 16px; height: 16px; margin: 5px 0 0; accent-color: var(--blue); }
+  .line input { flex: none; align-self: flex-start; margin-top: 5px; }
   .titled .line { padding-left: 40px; }
   .chg { flex: 1; min-width: 0; }
   .head { display: flex; width: 100%; justify-content: space-between; align-items: baseline; gap: 8px; min-height: 26px; padding: 0; border: 0; background: transparent; text-align: left; font-size: 16px; overflow-wrap: anywhere; }
   .occ { display: flex; gap: 8px; padding: 2px 0; }
   .occ input { margin-top: 5px; }
   .self { align-self: flex-start; }
-  .ctx { display: block; margin-top: 3px; border: 0; background: transparent; padding: 0; text-align: left; font-size: 14px; line-height: 1.4; }
+  .ctx { display: block; min-height: 24px; margin-top: 2px; border: 0; background: transparent; padding: 0; text-align: left; font-size: 14px; line-height: 1.4; }
   .ctx:hover .serif { text-decoration: underline; }
   .muted { color: var(--muted); }
-  .small { font-size: 11px; }
+  .small { font-size: 12px; }
   .vars { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
-  .vv { min-height: 26px; padding: 0 7px; border: 1px solid var(--field); border-radius: 6px; background: #fff; font-size: 15px; }
+  .vv { min-width: 30px; min-height: 28px; padding: 0 7px; border: 1px solid var(--field); border-radius: 6px; background: #fff; font-size: 15px; }
   .vv[aria-pressed='true'] { background: var(--blue); border-color: var(--blue); color: #fff; }
   .more { margin: 8px 16px; text-align: left; }
-  .act { display: flex; gap: 8px; padding-top: 10px; position: sticky; bottom: 0; background: #fff; padding-bottom: 4px; }
+  .act { position: sticky; bottom: 0; display: flex; gap: 8px; margin: -7px -16px -16px; padding: 10px 16px; border-top: 1px solid var(--line); background: #fff; }
 </style>

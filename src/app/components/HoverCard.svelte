@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { count } from '../format';
   import { atelier as a } from '../state.svelte';
 
   const card = $derived.by(() => {
@@ -14,7 +15,7 @@
       cur: e.shown(h.w),
       orig: e.junction(h.w) ? e.span(e.junction(h.w)!.left, e.junction(h.w)!.right) : e.orig(h.w),
       chain: chain.length ? chain.map((c) => c.label).join(' · ') : 'Forme d’origine',
-      props: props.length ? props.length + ' proposition(s) : ' + props.map((p) => p.forms.join(' / ')).join(' ; ') : '',
+      props: props.length ? count(props.length, 'proposition') + ' : ' + props.map((p) => p.forms.join(' / ')).join(' ; ') : '',
     };
   });
 </script>

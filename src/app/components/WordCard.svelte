@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fmt } from '../format';
   import { atelier as a } from '../state.svelte';
   import Icon from './Icon.svelte';
   import { ruleFromCorrection } from '../../engine';
@@ -34,7 +35,7 @@
       how: m ? (m.kind === 'kept' ? 'forme conservée' : m.kind === 'variant' ? 'variante retenue' : 'correction manuelle') : cur !== orig ? 'modifié par les règles' : 'inchangé',
       manual: m,
       chain,
-      lockText: lockRule ? 'Forme fixée par « ' + lockRule.label + ' » : les règles placées après n’y touchent plus.' : '',
+      lockText: lockRule ? 'Forme fixée par « ' + lockRule.label + ' » : les règles placées après n’y touchent plus.' : '',
       props: props.map((p) => ({ ...p, n: counts.get(p.ruleId) ?? 0 })),
       combo,
       variants,
@@ -80,7 +81,7 @@
 
   <div class="kicker">Parcours</div>
   {#if !pc.chain.length}
-    <div class="line muted">Forme d'origine, aucun changement.</div>
+    <div class="line muted">Forme d’origine, aucun changement.</div>
   {/if}
   {#each pc.chain as c, i (i)}
     <div class="line"><span class="serif">{c.from} → <strong>{c.to}</strong></span><span class="muted small">{c.label}</span></div>
@@ -94,7 +95,7 @@
         <div>
           <div class="serif big">→ {q.forms.join(' / ')}</div>
           <div class="muted small">{q.label}</div>
-          {#if q.deps.length}<div class="small warn">Après « {q.deps.join(' », « ')} », ce mot deviendrait « {q.depForm} ».</div>{/if}
+          {#if q.deps.length}<div class="small warn">Après « {q.deps.join(' », « ')} », ce mot deviendrait « {q.depForm} ».</div>{/if}
         </div>
         <div class="btns">
           {#if q.forms.length > 1}
@@ -104,7 +105,7 @@
           {:else}
             <button type="button" class="btn" onclick={() => a.applyHere(w, q.ruleId, 0)}>Ici</button>
           {/if}
-          <button type="button" class="btn-ghost" onclick={() => a.openPreview(q.ruleId)}>Règle partout ({q.n.toLocaleString('fr-FR')})</button>
+          <button type="button" class="btn-ghost" onclick={() => a.openPreview(q.ruleId)}>Règle partout ({fmt(q.n)})</button>
         </div>
       </div>
     {/each}
@@ -126,7 +127,7 @@
   {/if}
 
   {#if pc.join}
-  <p class="muted small note">Pour corriger à la main, défaites d'abord la jonction.</p>
+  <p class="muted small note">Pour corriger à la main, défaites d’abord la jonction.</p>
   <div class="btns more">
     <button type="button" class="btn-ghost" onclick={() => a.unjoin(w)}>Défaire la jonction</button>
   </div>
@@ -137,11 +138,11 @@
     <button type="submit" class="btn-primary" disabled={!draft.trim() || draft.trim() === pc.cur}>Enregistrer</button>
   </form>
   <div class="btns more">
-    {#if pc.changed}<button type="button" class="btn-ghost" onclick={() => a.restoreOrig(w)}>Rétablir l'original</button>{/if}
+    {#if pc.changed}<button type="button" class="btn-ghost" onclick={() => a.restoreOrig(w)}>Rétablir l’original</button>{/if}
     {#if pc.manual}<button type="button" class="btn-ghost" onclick={() => a.clearManual(w)}>Retirer la correction</button>{/if}
-    {#if pc.nSame > 1}<button type="button" class="btn-ghost" onclick={same}>« {pc.orig} » ailleurs ({pc.nSame - 1})</button>{/if}
+    {#if pc.nSame > 1}<button type="button" class="btn-ghost" onclick={same}>« {pc.orig} » ailleurs ({fmt(pc.nSame - 1)})</button>{/if}
     <button type="button" class="btn-ghost" onclick={makeRule}>{pc.manual?.kind === 'manual' || (draft.trim() && draft.trim() !== pc.cur) ? 'En faire une règle' : 'Créer une règle depuis ce mot'}</button>
-    {#if (pc.changed || pc.manual) && !pc.established}<button type="button" class="btn-ghost" onclick={() => a.establishWord(w)}>Établir « {pc.cur} »</button>{/if}
+    {#if (pc.changed || pc.manual) && !pc.established}<button type="button" class="btn-ghost" onclick={() => a.establishWord(w)}>Établir « {pc.cur} »</button>{/if}
   </div>
   {#if pc.established}
     <p class="muted small note">Forme établie dans votre table.</p>
@@ -167,5 +168,5 @@
   .btns { display: flex; flex-wrap: wrap; gap: 6px; }
   .btns .serif { font-size: 16px; }
   .man { display: flex; gap: 8px; }
-  .more { margin-top: 8px; }
+  .more { margin: 8px -8px 0; gap: 2px; }
 </style>
