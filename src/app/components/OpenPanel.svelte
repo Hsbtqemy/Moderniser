@@ -5,7 +5,7 @@
   import Icon from './Icon.svelte';
 
   type Tab = OpenTab;
-  // l'onglet demandé (accueil, volet Profils…) ; ensuite, celui qu'on choisit ici
+  // l'onglet demandé (accueil, lexique…) ; ensuite, celui qu'on choisit ici
   let tab = $state<Tab>((a.side?.kind === 'open' && a.side.tab) || 'texte');
   let err = $state('');
   let busy = $state(false);
@@ -34,6 +34,10 @@
     profil: 'Un profil de règles (.json). S’il est déjà chargé, ses changements sont montrés avant la mise à jour.',
     lexique: 'Remplace le lexique fourni : une forme par ligne (.txt ou .gz), la plus fréquente d’abord parmi celles qui ne diffèrent que par les accents. Gardé dans ce navigateur, pas dans le projet.',
   };
+  const loaded = $derived.by(() => {
+    void a.rev;
+    return a.profils.filter((p) => p.id !== 'texte').map((p) => ({ ...p, n: a.engine?.ruleDefs.filter((r) => r.prof === p.id).length ?? 0 }));
+  });
   const accept: Record<Tab, string> = { texte: '.docx,.odt,.xml,.txt', projet: '.json', profil: '.json', lexique: '.txt,.gz' };
 
   function clear() {
@@ -132,6 +136,14 @@
   <input type="file" accept={accept[tab]} onchange={onFile} aria-label="Choisir un fichier" />
   {#if tab === 'texte'}
     <button type="button" class="btn-link" onclick={sample}>Essayer avec un exemple (Descartes, François de Sales)</button>
+  {/if}
+  {#if tab === 'profil' && loaded.length && !prof}
+    <dl class="dl">
+      {#each loaded as p (p.id)}<div><dt>{p.nom}{p.version ? ' · v' + p.version : ''}</dt><dd>{p.n} règle(s)</dd></div>{/each}
+    </dl>
+  {:else if tab === 'lexique' && !lex}
+    <p class="note">{a.lexiconStatus === 'chargement' ? 'Chargement du lexique…' : a.lexiconName ? 'En service : ' + a.lexiconName + ', ' + a.lexicon.size.toLocaleString('fr-FR') + ' formes.' : 'Aucun lexique en service.'}</p>
+    {#if !a.lexiconBundled && a.lexiconStatus !== 'chargement'}<button type="button" class="btn-link" onclick={() => a.useBundledLexicon()}>Revenir au lexique fourni</button>{/if}
   {/if}
   {#if !imp && !proj && !prof && !lex}
     <p class="note other">

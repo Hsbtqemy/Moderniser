@@ -1,8 +1,8 @@
 <script lang="ts">
   import { atelier as a } from '../state.svelte';
   import { analyse, bestVersion, CATALOG, defaultSelection, findJoins, joinRules, newCache, pairText, rulesFor, STEPS, worthIt, worthShowing, autoLabel, type Analysis, type CatalogEntry, type JoinEx, type Selection, type Step, toKeep } from '../../engine';
-  import { contextOf } from '../../io';
-  import Icon from './Icon.svelte';
+  import { contextParts } from '../../io';
+  import Modal from './Modal.svelte';
   import { untrack } from 'svelte';
 
   // ------------------------------------------------------------ analyse
@@ -90,12 +90,7 @@
 
   // ------------------------------------------------------------ affichage
   const fmt = (n: number) => n.toLocaleString('fr-FR');
-  const ctx = (w: number) => {
-    const c = contextOf(a.engine!, w, 5);
-    const i = c.indexOf('[');
-    const j = c.lastIndexOf(']');
-    return { left: c.slice(0, i), word: c.slice(i + 1, j), right: c.slice(j + 1) };
-  };
+  const ctx = (w: number) => contextParts(a.engine!, w, 5);
   const chip = (x: { from: string; to: string; n: number }) => x.from + ' → ' + x.to;
   const joinChip = (x: JoinEx) => pairText(x) + ' → ' + x.forms[0] + (x.n > 1 ? ' ×' + fmt(x.n) : '');
   const charName = (c: string) => (/\p{M}/u.test(c) ? '◌' + c : c);
@@ -115,30 +110,12 @@
     open = s;
   };
   const presentHere = $derived(entries.filter((e) => an?.present.has(e.id)));
-
-  // ------------------------------------------------------------ fenêtre modale
-  const modal = (node: HTMLDialogElement) => {
-    node.showModal();
-    const onCancel = (e: Event) => {
-      e.preventDefault();
-      a.analyseOpen = false;
-    };
-    node.addEventListener('cancel', onCancel);
-    return () => {
-      node.removeEventListener('cancel', onCancel);
-      if (node.open) node.close();
-    };
-  };
 </script>
 
-<dialog class="dlg" aria-labelledby="analyse-titre" {@attach modal}>
-  <header class="head">
-    <div>
-      <h2 id="analyse-titre" class="title">Analyser le texte</h2>
-      <p class="note">Rien n'est appliqué au texte.{#if nExisting}{' '}Le texte est analysé tel que vos {fmt(nExisting)} règles le laissent{done.size ? ', sans les ' + fmt(done.size) + ' mots corrigés à la main' : ''}.{/if}</p>
-    </div>
-    <button type="button" class="btn-ghost icon-btn" aria-label="Fermer sans créer de règle" onclick={() => (a.analyseOpen = false)}><Icon name="close" /></button>
-  </header>
+<Modal title="Analyser le texte" onclose={() => (a.analyseOpen = false)}>
+  {#snippet note()}
+      Rien n'est appliqué au texte.{#if nExisting}{' '}Le texte est analysé tel que vos {fmt(nExisting)} règles le laissent{done.size ? ', sans les ' + fmt(done.size) + ' mots corrigés à la main' : ''}.{/if}
+  {/snippet}
 
   <nav class="steps" aria-label="Étapes">
     {#each VIEWS as v, i (v.id)}
@@ -148,7 +125,7 @@
 
   <div class="body">
     {#if a.lexiconStatus === 'erreur' || (a.lexiconStatus === 'pret' && !a.lexicon.size)}
-      <p class="note bad">Aucun lexique : l'analyse en a besoin. Rechargez la page, ou chargez-en un depuis l'onglet Profils.</p>
+      <p class="note bad">Aucun lexique : l'analyse en a besoin. Rechargez la page, ou chargez-en un depuis Ouvrir… › Lexique.</p>
     {:else if !lexReady}
       <p class="note">Le lexique se charge : l'analyse commence dès qu'il est prêt.</p>
     {:else if !an}
@@ -246,15 +223,9 @@
       {/if}
     </div>
   </footer>
-</dialog>
+</Modal>
 
 <style>
-  .dlg { width: min(920px, 94vw); height: min(780px, 90vh); padding: 0; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 20px 60px rgba(20, 22, 26, 0.18); color: var(--ink); background: #fff; }
-  .dlg[open] { display: flex; flex-direction: column; }
-  .dlg::backdrop { background: rgba(26, 28, 32, 0.35); }
-  .head { flex: none; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 24px 10px; }
-  .title { margin: 0 0 4px; font-family: var(--serif); font-weight: 500; font-size: 24px; }
-  .head .note { margin: 0; max-width: 60ch; }
   .steps { flex: none; display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0 24px 10px; border-bottom: 1px solid var(--line); }
   .stp { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 6px 0; font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; }
   .stp[aria-current='step'] { color: var(--ink); font-weight: 600; border-bottom-color: var(--blue); }

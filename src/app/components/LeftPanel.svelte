@@ -1,13 +1,11 @@
 <script lang="ts">
   import { atelier as a, type LeftTab } from '../state.svelte';
-  import { EXAMPLE_PROFILE } from '../sample';
-  import { ALL_RULES, FORMS_PROFILE } from '../../engine';
+  import { ALL_RULES, FORMS_RULE, FORMS_PROFILE } from '../../engine';
   import Icon from './Icon.svelte';
 
   const tabs: Array<{ id: LeftTab; label: string }> = [
     { id: 'regles', label: 'Règles' },
     { id: 'plan', label: 'Plan' },
-    { id: 'profils', label: 'Profils' },
   ];
 
   const shortProf = (id: string | undefined) => {
@@ -47,21 +45,9 @@
   });
   const nRules = $derived(rules.length);
   const nProps = $derived([...a.counts.values()].some((n) => n > 0));
-  const profRules = (id: string) => a.engine?.ruleDefs.filter((r) => (r.prof ?? 'texte') === id).length ?? 0;
-  const exampleLoaded = $derived(a.profils.some((p) => p.id === EXAMPLE_PROFILE.profil.id));
-  let err = $state('');
-
-  function loadExample() {
-    err = '';
-    try {
-      a.adoptProfile(EXAMPLE_PROFILE, null);
-    } catch (e) {
-      err = (e as Error).message;
-    }
-  }
 </script>
 
-<aside class="left" aria-label="Règles, plan et profils">
+<aside class="left" aria-label="Règles et plan">
   <div role="tablist" aria-label="Volet gauche" class="segs">
     {#each tabs as t (t.id)}
       <button type="button" role="tab" class="seg" id={'onglet-' + t.id} aria-selected={a.leftTab === t.id} aria-controls="volet-gauche" onclick={() => (a.leftTab = t.id)}>{t.label}</button>
@@ -86,7 +72,7 @@
           <button type="button" class="btn" onclick={() => a.openEdit(null)}><Icon name="plus" size={14} />Nouvelle règle</button>
         </div>
         <button type="button" class="btn-link analyse" onclick={() => a.openAnalyse()}>Analyser le texte pour proposer des règles…</button>
-        <button type="button" class="btn-link analyse" onclick={() => a.openForms()}>Formes établies et cohérence…</button>
+        <button type="button" class="btn-link analyse" onclick={() => a.openForms()}>Formes établies…</button>
         {#if a.engine && nRules}
           <button type="button" class="btn-primary all" disabled={!nProps} aria-pressed={a.preview?.kind === 'rule' && a.preview.ruleId === ALL_RULES} onclick={() => a.openPreview(ALL_RULES)}>Vérifier les changements</button>
           <div class="occ">occurrences</div>
@@ -112,18 +98,16 @@
                   <span class="n">{r.off ? '—' : n.toLocaleString('fr-FR')}</span>
                 </button>
                 <button type="button" class="btn-ghost icon-btn" aria-label={'Modifier la règle ' + r.label} title="Modifier" onclick={() => a.openEdit(r.id)}>
-                  <Icon name={a.isLocked(r.def) ? 'lock' : 'edit'} size={14} />
+                  <Icon name={a.isLocked(r.def) && r.id !== FORMS_RULE ? 'lock' : 'edit'} size={14} />
                 </button>
               </div>
             {/each}
           </div>
         {:else}
           <p class="note">Aucune règle pour l'instant.</p>
-          {#if !exampleLoaded}<button type="button" class="btn-link" onclick={loadExample}>Charger les règles d'exemple</button>{/if}
-          {#if err}<p class="note bad">{err}</p>{/if}
         {/if}
       </section>
-    {:else if a.leftTab === 'plan'}
+    {:else}
       <p class="stat"><strong>{nDone} / {a.doc?.blocks.length ?? 0}</strong> blocs relus{#if nAgain}<span class="warn"> · {nAgain} à revoir</span>{/if}</p>
       {#if plan.length}
         <nav aria-label="Plan du texte">
@@ -139,41 +123,6 @@
       {:else}
         <p class="note">Pas de titres : le plan suit les styles Titre 1, 2, 3 du document importé.</p>
       {/if}
-    {:else}
-      <section>
-        <h2 class="h2">Profils</h2>
-        {#each a.profils.filter((p) => p.id !== FORMS_PROFILE) as p (p.id)}
-          <div class="prow">
-            <span><span class="pname">{p.nom}</span>{#if p.version}<span class="note"> · v{p.version}</span>{/if}</span>
-            <span class="note">{profRules(p.id)} règle(s)</span>
-          </div>
-        {/each}
-        <p class="note">Règles verrouillées : copiez-en une dans ce texte pour la changer. Un profil se charge ou se met à jour depuis <button type="button" class="btn-link" onclick={() => { a.side = { kind: 'open', tab: 'profil' }; a.rightOpen = true; }}>Ouvrir un profil</button>, et s'exporte depuis Exporter….</p>
-        {#if !exampleLoaded}
-          <div class="kicker">Profil d'exemple</div>
-          <p class="note">{EXAMPLE_PROFILE.profil.nom} : {EXAMPLE_PROFILE.regles.length} règles pour essayer l'atelier.</p>
-          <button type="button" class="btn" onclick={loadExample}>Charger l'exemple</button>
-          {#if err}<p class="note bad">{err}</p>{/if}
-        {/if}
-      </section>
-      <section>
-        <h2 class="h2">Formes établies</h2>
-        <p class="note">{a.forms.size.toLocaleString('fr-FR')} forme(s), communes à tous vos textes. <button type="button" class="btn-link" onclick={() => a.openForms()}>Ouvrir la table…</button></p>
-      </section>
-      <section>
-        <h2 class="h2">Lexique</h2>
-        {#if a.lexiconStatus === 'chargement'}
-          <p class="note">Chargement du lexique…</p>
-        {:else if a.lexiconName}
-          <p class="note"><span class="pname">{a.lexiconName}</span><br />{a.lexicon.size.toLocaleString('fr-FR')} formes{a.lexiconBundled ? ' · fourni avec l’atelier' : ' · lexique personnel'}</p>
-        {:else}
-          <p class="note">Aucun lexique : la règle d'accents ne propose rien.</p>
-        {/if}
-        <p class="note">Sert aux accents, à l'assistant et au repérage dans l'aperçu. Un autre lexique (une forme par ligne) peut <button type="button" class="btn-link" onclick={() => { a.side = { kind: 'open', tab: 'lexique' }; a.rightOpen = true; }}>le remplacer</button>.</p>
-        {#if !a.lexiconBundled && a.lexiconStatus !== 'chargement'}
-          <button type="button" class="btn" onclick={() => a.useBundledLexicon()}>Revenir au lexique fourni</button>
-        {/if}
-      </section>
     {/if}
   </div>
 </aside>
@@ -199,7 +148,4 @@
   .pl { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .stat { margin: 0; font-size: 13px; color: var(--muted); }
   .stat strong { color: var(--ink); }
-  .prow { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid #edebe6; }
-  .pname { font-size: 13px; font-weight: 500; }
-  section > .h2 { margin-bottom: 6px; }
 </style>

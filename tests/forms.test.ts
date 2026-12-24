@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addForms, applyFormsMerge, docFromPlainText, EMPTY_FORMS, Engine, FORMS_RULE, formKey, formsRule, harvest, incoherences, Lexicon, planFormsMerge, textForms, type FormsTable, type RuleDef } from '../src/engine';
+import { addForms, applyFormsMerge, docFromPlainText, EMPTY_FORMS, Engine, FORMS_RULE, formKey, formsRule, incoherences, Lexicon, planFormsMerge, textForms, type FormsTable, type RuleDef } from '../src/engine';
 import { exportFormsTsv, readForms, saveProject, loadProject } from '../src/io';
 import { Atelier } from '../src/app/state.svelte';
 
@@ -107,17 +107,6 @@ describe('formes du texte', () => {
     expect(incoherences(textForms(e, EMPTY_FORMS, LEX), EMPTY_FORMS)[0].variants.map((v) => v.form)).toEqual(['à', 'a']);
   });
 
-  it('relevé : le seul passage de ſ à s n’est pas une équivalence ; le nom propre garde sa majuscule', () => {
-    const e = engine('Roy Iacques eſt vray Maieſté', [S]);
-    all(e, 's');
-    e.setManual(0, 'Roi');
-    e.setManual(1, 'Jacques');
-    expect(harvest(textForms(e, EMPTY_FORMS, LEX), EMPTY_FORMS, LEX).map((h) => [h.old, h.form, h.known])).toEqual([
-      ['iacques', 'Jacques', false],
-      ['roy', 'roi', true],
-    ]);
-  });
-
   it('lettrine et capitale égarée ne font pas un écart', () => {
     const e = engine('voſtre VOſtre voſtrE Voſtre', [S]);
     all(e, 's');
@@ -161,7 +150,7 @@ describe('atelier', () => {
     expect(a.isEstablished(0)).toBe(false);
 
     a.newProject([{ role: 'p', runs: [{ t: 'ROY ſans connoissance', f: '' }] }], { title: 'Second', file: 's' }, [{ id: 't1', kind: 'sub', from: 'y', to: 'i', pos: 'end' }]);
-    a.proposeForms();
+    a.openPreview(FORMS_RULE);
     expect(a.engine!.ruleDefs[0].id).toBe(FORMS_RULE);
     expect(a.preview?.kind === 'rule' && a.preview.ruleId).toBe(FORMS_RULE);
     expect(a.stats.modified).toBe(0); // rien d'appliqué
@@ -175,7 +164,7 @@ describe('atelier', () => {
   it('forme à deux équivalents : rien sans choix', () => {
     const a = atelier('a a');
     a.establish([{ old: 'a', forms: ['à', 'a'] }]);
-    a.proposeForms();
+    a.openPreview(FORMS_RULE);
     expect(a.previewSelected()).toBe(0);
     a.choosePreview([1], 0);
     a.applyPreview();
@@ -185,15 +174,15 @@ describe('atelier', () => {
   it('table changée après coup : les mots déjà traités gardent leur forme', () => {
     const a = atelier('roy loy');
     a.establish([{ old: 'roy', forms: ['roi'] }]);
-    a.proposeForms();
+    a.openPreview(FORMS_RULE);
     a.applyPreview();
     a.removeForms('roy');
     a.establish([{ old: 'roy', forms: ['Roi'] }, { old: 'loy', forms: ['loi'] }]);
-    a.proposeForms();
+    a.openPreview(FORMS_RULE);
     expect(a.engine!.form(0)).toBe('roi');
     expect(a.notice).toMatch(/1 mot\(s\) déjà traité/);
     expect(a.preview?.kind === 'rule' && a.preview.result.items.map((x) => x.after)).toEqual(['loi']);
-    expect(a.profils.filter((p) => p.id === 'formes').length).toBe(1);
+    expect(a.engine!.ruleDefs.filter((r) => r.id === FORMS_RULE).length).toBe(1);
   });
 
   it('unifier : aperçu, majuscules gardées, corrections remplacées, une seule opération annulable', () => {
@@ -228,13 +217,51 @@ describe('atelier', () => {
   it('projet repris : la règle tirée de la table et ses décisions suivent ; un nouveau texte ne la reprend pas', () => {
     const a = atelier('roy');
     a.establish([{ old: 'roy', forms: ['roi'] }]);
-    a.proposeForms();
+    a.openPreview(FORMS_RULE);
     a.applyPreview();
     const l = loadProject(JSON.parse(JSON.stringify(saveProject(a.engine!, { meta: a.meta, blocs: a.blocs }, a.profils))), LEX);
     expect(l.engine.form(0)).toBe('roi');
     a.newProject(a.blocs, a.meta, a.engine!.ruleDefs.map((r) => ({ ...r })), a.profils);
-    expect(a.engine!.ruleDefs).toEqual([]);
+    expect(a.engine!.ruleDefs.map((r) => r.id)).toEqual([FORMS_RULE]);
+    expect(a.stats.modified).toBe(0);
     expect(a.profils.map((p) => p.id)).toEqual(['texte']);
     expect(a.forms.size).toBe(1);
+  });
+
+  it('projet ouvert dans un autre navigateur : la règle et les mots restent, la table s’y ajoute', () => {
+    const a = atelier('roy loy');
+    a.establish([{ old: 'roy', forms: ['roi'] }]);
+    a.openPreview(FORMS_RULE);
+    a.applyPreview();
+    const data = JSON.parse(JSON.stringify(a.projectData()));
+    const b = new Atelier();
+    b.lexicon = LEX;
+    b.openProject(data);
+    b.establish([{ old: 'loy', forms: ['loi'] }]);
+    expect(b.engine!.rule(FORMS_RULE)!.def.list).toBe('loy = loi\nroy = roi');
+    expect([b.engine!.form(0), b.engine!.manual(0)]).toEqual(['roi', undefined]);
+    b.undoForms();
+    expect(b.engine!.rule(FORMS_RULE)!.def.list).toBe('roy = roi');
+  });
+
+  it('la table se désactive dans un texte, et le reste quand elle change', () => {
+    const a = atelier('roy loy');
+    a.establish([{ old: 'roy', forms: ['roi'] }]);
+    a.useForms(false);
+    a.establish([{ old: 'loy', forms: ['loi'] }]);
+    expect(a.formsRuleHere?.off).toBe(true);
+    expect(a.props.list).toEqual([]);
+    a.useForms(true);
+    expect(a.props.list).toEqual([0, 1]);
+  });
+
+  it('les règles d’exemple ne suivent pas dans un autre texte', () => {
+    const a = new Atelier();
+    a.lexicon = LEX;
+    a.openSample();
+    expect(a.engine!.ruleDefs.length).toBeGreaterThan(0);
+    a.newProject([{ role: 'p', runs: [{ t: 'roy', f: '' }] }], { title: 'Mien', file: 'm' }, a.engine!.ruleDefs.map((r) => ({ ...r })), a.profils);
+    expect(a.engine!.ruleDefs).toEqual([]);
+    expect(a.profils.map((p) => p.id)).toEqual(['texte']);
   });
 });
