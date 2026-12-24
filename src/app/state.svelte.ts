@@ -535,6 +535,7 @@ export class Atelier {
 
   async goHome() {
     if (!this.leaveEdit()) return;
+    this.notice = '';
     this.side = null;
     this.hov = null;
     this.home = true;
