@@ -1,6 +1,6 @@
 <script lang="ts">
   import { atelier as a } from '../state.svelte';
-  import { analyse, bestVersion, CATALOG, defaultSelection, findJoins, joinRules, newCache, pairText, rulesFor, STEPS, worthIt, worthShowing, autoLabel, type Analysis, type CatalogEntry, type JoinEx, type Selection, type Step } from '../../engine';
+  import { analyse, bestVersion, CATALOG, defaultSelection, findJoins, joinRules, newCache, pairText, rulesFor, STEPS, worthIt, worthShowing, autoLabel, type Analysis, type CatalogEntry, type JoinEx, type Selection, type Step, toKeep } from '../../engine';
   import { contextOf } from '../../io';
   import Icon from './Icon.svelte';
   import { untrack } from 'svelte';
@@ -55,18 +55,17 @@
       exc.delete(id);
     } else {
       chosen.set(id, vi);
-      // exceptions proposées : les formes que cette version abîmerait
-      const ev = an?.evals.get(id)?.[vi];
-      if (ev?.losses.length) exc.set(id, new Set(ev.losses.map((x) => x.from.toLowerCase())));
-      else exc.delete(id);
+      exc.delete(id);
+      // exceptions proposées : les formes que cette version abîmerait, sur le coup ou au bout des autres
+      const xs = toKeep(run({ chosen, exc }), id, vi);
+      if (xs.length) exc.set(id, new Set(xs.map((x) => x.from.toLowerCase())));
     }
     sel = { chosen, exc };
   }
   function setExc(id: string, on: boolean) {
     const exc = new Map(sel.exc);
     const vi = sel.chosen.get(id);
-    const ev = vi === undefined ? undefined : an?.evals.get(id)?.[vi];
-    if (on && ev) exc.set(id, new Set(ev.losses.map((x) => x.from.toLowerCase())));
+    if (on && an && vi !== undefined) exc.set(id, new Set(toKeep(an, id, vi).map((x) => x.from.toLowerCase())));
     else exc.delete(id);
     sel = { chosen: sel.chosen, exc };
   }
@@ -199,6 +198,7 @@
         {const evs = $derived(an.evals.get(entry.id)!)}
         {const vi = $derived(sel.chosen.get(entry.id))}
         {const shown = $derived(evs[vi ?? bestVersion(evs)])}
+        {const kept = $derived(toKeep(an, entry.id, vi ?? bestVersion(evs)))}
         <section class="entry">
           <div class="erow">
             <label class="chk"><input type="checkbox" checked={vi !== undefined} onchange={(e) => setChosen(entry.id, (e.target as HTMLInputElement).checked ? bestVersion(evs) : undefined)} /><span class="name">{entry.title}</span>{#if entry.versions.length === 1}<span class="rule">{entry.versions[0].label}</span>{/if}</label>
@@ -214,16 +214,16 @@
           {#if shown.gains.length}
             <p class="forms serif">{#each shown.gains.slice(0, 4) as x, k (k)}{#if k}{' · '}{/if}<span title={ctxText(x.w)}>{chip(x)}{x.n > 1 ? ' ×' + x.n : ''}</span>{/each}{shown.gains.length > 4 ? ' · …' : ''}</p>
           {/if}
-          {#if shown.losses.length || shown.others}
+          {#if kept.length || shown.others}
             <div class="meta">
-              {#if shown.losses.length}
-                {const more = $derived(shown.losses.length > 4)}
+              {#if kept.length}
+                {const more = $derived(kept.length > 4)}
                 {#if vi !== undefined}
-                  <label class="chk small"><input type="checkbox" checked={sel.exc.has(entry.id)} onchange={(e) => setExc(entry.id, (e.target as HTMLInputElement).checked)} /><span>Ne pas toucher : <span class="serif">{list(shown.losses, open.has('l' + entry.id) ? 999 : 4)}</span></span></label>
+                  <label class="chk small"><input type="checkbox" checked={sel.exc.has(entry.id)} onchange={(e) => setExc(entry.id, (e.target as HTMLInputElement).checked)} /><span>Ne pas toucher : <span class="serif">{list(kept, open.has('l' + entry.id) ? 999 : 4)}</span></span></label>
                 {:else}
-                  <span class="small warn">Abîmerait : <span class="serif">{list(shown.losses, open.has('l' + entry.id) ? 999 : 4)}</span></span>
+                  <span class="small warn">Abîmerait : <span class="serif">{list(kept, open.has('l' + entry.id) ? 999 : 4)}</span></span>
                 {/if}
-                {#if more}<button type="button" class="btn-link small" aria-expanded={open.has('l' + entry.id)} onclick={() => toggle('l' + entry.id)}>{open.has('l' + entry.id) ? 'moins' : '… (' + fmt(shown.losses.length) + ')'}</button>{/if}
+                {#if more}<button type="button" class="btn-link small" aria-expanded={open.has('l' + entry.id)} onclick={() => toggle('l' + entry.id)}>{open.has('l' + entry.id) ? 'moins' : '… (' + fmt(kept.length) + ')'}</button>{/if}
               {/if}
               {#if shown.others}<button type="button" class="btn-link small muted" aria-expanded={open.has('o' + entry.id)} onclick={() => toggle('o' + entry.id)} title="Formes changées sans devenir des mots du lexique">{fmt(shown.others)} non reconnue{shown.others > 1 ? 's' : ''}</button>{/if}
             </div>

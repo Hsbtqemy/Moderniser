@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyse, CATALOG, compileRule, defaultSelection, formsOf, Lexicon, newCache, rulesFor, worthIt, worthShowing, type Selection } from '../src/engine';
+import { analyse, CATALOG, compileRule, defaultSelection, formsOf, Lexicon, newCache, rulesFor, toKeep, worthIt, worthShowing, type Selection } from '../src/engine';
 import { docFromSource } from '../src/io';
 
 const LEX = new Lexicon(['est', 'avoir', 'avec', 'un', 'une', 'je', 'jamais', 'lui', 'point', 'doit', 'faisait', 'pensais', 'être', 'même', 'y', 'vouant', 'comme', 'âme', 'esprit', 'le', 'bon', 'sens', 'si', 'se', 'sont']);
@@ -141,6 +141,23 @@ describe('analyse du texte', () => {
   it('proposition retenue d’office : des formes gagnées, pas trop d’exceptions', () => {
     expect(worthIt({ touched: 3, touchedN: 3, gains: [{} as never], gainN: 5, losses: [{} as never, {} as never], lossN: 9, others: 0, othersEx: [], perRule: [1], exists: [false] })).toBe(true);
     expect(worthIt({ touched: 3, touchedN: 3, gains: [{} as never], gainN: 5, losses: [{} as never, {} as never, {} as never], lossN: 3, others: 0, othersEx: [], perRule: [1], exists: [false] })).toBe(false);
+  });
+
+  it('au bout des propositions : rien d’abîmé d’office, les noms propres gardent leur graphie', () => {
+    const lx = new Lexicon(['étaient', 'était', 'soient', 'majesté', 'sujet', 'être', 'même', 'fruits', 'nuit', 'moût', 'est']);
+    const dd = doc('estoit estoient Maieſté suiet eſtre meſme fruicts nuit Descartes mout eſt');
+    const s = defaultSelection(dd, lx, []);
+    const an = analyse(dd, lx, [], s);
+    const out = [...dd.wordForm].map((f) => an.finalForms[f]).join(' ');
+    expect(out).toBe('etait etaient Majesté sujet etre meme fruits nuit Descartes mout est');
+    expect(s.exc.get('ij-mid')).toContain('estoient');
+    // montré avec les exceptions, et gardé dans la règle créée
+    expect(toKeep(an, 'ij-mid', 0).map((x) => x.from)).toContain('estoient');
+    const rules = rulesFor(an, s);
+    expect(rules.find((r) => r.from === 'i' && r.before === 'v')!.exc).toContain('estoient');
+    // « mout » n'est pas « moût » : la règle d'accents n'y touche pas
+    expect(rules.find((r) => r.kind === 'lex')?.exc).toEqual(['mout']);
+    expect(an.remaining.map((x) => x.from)).toContain('mout');
   });
 
   describe('moyen français', () => {
