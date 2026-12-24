@@ -1,6 +1,6 @@
 <script lang="ts">
   import { atelier as a } from '../state.svelte';
-  import { analyse, bestVersion, CATALOG, defaultSelection, findJoins, joinRules, newCache, pairText, rulesFor, STEPS, worthIt, worthShowing, autoLabel, type Analysis, type CatalogEntry, type JoinEx, type Selection, type Step, toKeep } from '../../engine';
+  import { analyse, bestVersion, CATALOG, defaultSelection, findJoins, joinRules, newCache, pairText, rulesFor, STEPS, worthIt, worthShowing, type Analysis, type CatalogEntry, type JoinEx, type Selection, type Step, toKeep } from '../../engine';
   import { contextParts } from '../../io';
   import Modal from './Modal.svelte';
   import { untrack } from 'svelte';
@@ -36,15 +36,11 @@
 
   const an = $derived(ready ? run(sel) : null);
 
-  // ------------------------------------------------------------ étapes
-  type View = Step | 'fin';
-  const VIEWS: Array<{ id: View; title: string }> = [...STEPS.map((s) => ({ id: s.id as View, title: s.title })), { id: 'fin', title: 'Récapitulatif' }];
-  let view = $state<View>('car');
-  const vIndex = $derived(VIEWS.findIndex((v) => v.id === view));
-
+  // ------------------------------------------------------------ rubriques
   // un caractère ancien est montré dès qu'il est dans le texte ; le reste, s'il y a quelque chose à y gagner
   const visible = (step: Step): CatalogEntry[] => (an ? CATALOG.filter((e) => e.step === step && (an.present.has(e.id) || sel.chosen.has(e.id) || an.evals.get(e.id)!.some((ev) => (step === 'car' ? ev.touched > 0 : worthShowing(ev))))) : []);
-  const entries = $derived(view === 'fin' ? [] : visible(view));
+  const sections = $derived(STEPS.filter((s) => s.id !== 'jonctions').map((s) => ({ ...s, entries: visible(s.id).filter((e) => !an!.present.has(e.id)) })));
+  const odd = $derived(an ? an.chars.filter((c) => !c.handled) : []);
 
   // ------------------------------------------------------------ réponses
   function setChosen(id: string, vi: number | undefined) {
@@ -109,19 +105,52 @@
     else s.add(k);
     open = s;
   };
-  const presentHere = $derived(entries.filter((e) => an?.present.has(e.id)));
+  const present = $derived(an ? CATALOG.filter((e) => an.present.has(e.id)) : []);
+  const nothing = $derived(!odd.length && !sections.some((s) => s.entries.length) && !joins?.sure.length && !joins?.each.length);
 </script>
+
+{#snippet proposal(an: Analysis, entry: CatalogEntry)}
+  {const evs = $derived(an.evals.get(entry.id)!)}
+  {const vi = $derived(sel.chosen.get(entry.id))}
+  {const shown = $derived(evs[vi ?? bestVersion(evs)])}
+  {const kept = $derived(toKeep(an, entry.id, vi ?? bestVersion(evs)))}
+  <section class="entry">
+    <div class="erow">
+      <label class="chk"><input type="checkbox" checked={vi !== undefined} onchange={(e) => setChosen(entry.id, (e.target as HTMLInputElement).checked ? bestVersion(evs) : undefined)} /><span class="name">{entry.title}</span>{#if entry.versions.length === 1}<span class="rule">{entry.versions[0].label}</span>{/if}</label>
+      {#if entry.versions.length === 1}<span class="nums" title={NUMS}><span class={{ gain: worthIt(shown) }}>+{fmt(shown.gainN)}</span>{#if shown.lossN}<span class="lossn">−{fmt(shown.lossN)}</span>{/if}</span>{/if}
+    </div>
+    {#if entry.versions.length > 1}
+      <div class="versions" role="radiogroup" aria-label={'Version : ' + entry.title}>
+        {#each entry.versions as v, k (k)}
+          <label class="ver"><input type="radio" name={'v-' + entry.id} checked={(vi ?? bestVersion(evs)) === k} onchange={() => setChosen(entry.id, k)} /><span>{v.label}</span><span class="nums" title={NUMS}><span class={{ gain: worthIt(evs[k]) }}>+{fmt(evs[k].gainN)}</span>{#if evs[k].lossN}<span class="lossn">−{fmt(evs[k].lossN)}</span>{/if}</span></label>
+        {/each}
+      </div>
+    {/if}
+    {#if shown.gains.length}
+      <p class="forms serif">{#each shown.gains.slice(0, 4) as x, k (k)}{#if k}{' · '}{/if}<span title={ctxText(x.w)}>{chip(x)}{x.n > 1 ? ' ×' + x.n : ''}</span>{/each}{shown.gains.length > 4 ? ' · …' : ''}</p>
+    {/if}
+    {#if kept.length || shown.others}
+      <div class="meta">
+        {#if kept.length}
+          {const more = $derived(kept.length > 4)}
+          {#if vi !== undefined}
+            <label class="chk small"><input type="checkbox" checked={sel.exc.has(entry.id)} onchange={(e) => setExc(entry.id, (e.target as HTMLInputElement).checked)} /><span>Ne pas toucher : <span class="serif">{list(kept, open.has('l' + entry.id) ? 999 : 4)}</span></span></label>
+          {:else}
+            <span class="small warn">Abîmerait : <span class="serif">{list(kept, open.has('l' + entry.id) ? 999 : 4)}</span></span>
+          {/if}
+          {#if more}<button type="button" class="btn-link small" aria-expanded={open.has('l' + entry.id)} onclick={() => toggle('l' + entry.id)}>{open.has('l' + entry.id) ? 'moins' : '… (' + fmt(kept.length) + ')'}</button>{/if}
+        {/if}
+        {#if shown.others}<button type="button" class="btn-link small muted" aria-expanded={open.has('o' + entry.id)} onclick={() => toggle('o' + entry.id)} title="Formes changées sans devenir des mots du lexique">{fmt(shown.others)} non reconnue{shown.others > 1 ? 's' : ''}</button>{/if}
+      </div>
+      {#if open.has('o' + entry.id)}<p class="forms small-forms serif">{shown.othersEx.map((x) => chip(x) + (x.n > 1 ? ' ×' + x.n : '')).join(' · ')}{shown.others > shown.othersEx.length ? ' · …' : ''}</p>{/if}
+    {/if}
+  </section>
+{/snippet}
 
 <Modal title="Analyser le texte" onclose={() => (a.analyseOpen = false)}>
   {#snippet note()}
       Rien n'est appliqué au texte.{#if nExisting}{' '}Le texte est analysé tel que vos {fmt(nExisting)} règles le laissent{done.size ? ', sans les ' + fmt(done.size) + ' mots corrigés à la main' : ''}.{/if}
   {/snippet}
-
-  <nav class="steps" aria-label="Étapes">
-    {#each VIEWS as v, i (v.id)}
-      <button type="button" class="stp" aria-current={view === v.id ? 'step' : undefined} disabled={!an} onclick={() => (view = v.id)}><span class="k">{i + 1}</span>{v.title}</button>
-    {/each}
-  </nav>
 
   <div class="body">
     {#if a.lexiconStatus === 'erreur' || (a.lexiconStatus === 'pret' && !a.lexicon.size)}
@@ -130,20 +159,19 @@
       <p class="note">Le lexique se charge : l'analyse commence dès qu'il est prêt.</p>
     {:else if !an}
       <p class="note">Analyse du texte…</p>
-    {:else if view === 'fin'}
-      <p class="lead">{specs.length ? fmt(specs.length) + (specs.length > 1 ? ' règles seront créées' : ' règle sera créée') + ', dans cet ordre :' : (nExisting ? 'Rien de nouveau à proposer : vos règles couvrent déjà ce que l’assistant sait repérer.' : 'Aucune règle retenue.')}</p>
-      {#if specs.length}
-        <ol class="recap">
-          {#each specs as r, i (i)}
-            <li><span class="serif">{r.name ?? autoLabel({ ...r, id: '' })}</span>{#if r.kind === 'join'}<span class="note">{' · ' + (r.list ?? '').split('\n').length + ' formes'}</span>{/if}{#if r.exc?.length}<span class="note">{' · ' + r.exc.length + ' exception(s)'}</span>{/if}{#if r.choice === 'each'}<span class="note">{' · au cas par cas'}</span>{/if}</li>
-          {/each}
-        </ol>
-      {/if}
-      <h3 class="kicker">Restera à traiter à la main</h3>
-      <p class="note">{fmt(an.remaining.length)} forme(s) inconnues du lexique{nCapital ? ', dont ' + fmt(nCapital) + ' avec majuscule (noms propres ?)' : ''}. Les plus fréquentes :</p>
-      <p class="forms serif">{an.remaining.filter((x) => !/^\p{Lu}/u.test(x.orig)).slice(0, 40).map((x) => x.from + (x.n > 1 ? ' ×' + x.n : '')).join(' · ')}</p>
-    {:else if view === 'jonctions'}
-      {#if !joins?.sure.length && !joins?.each.length}<p class="note">Rien de nouveau à proposer à cette étape pour ce texte.</p>{/if}
+    {:else}
+      {#if nothing}<p class="note">Rien de nouveau à proposer{nExisting ? ' : vos règles couvrent déjà ce que l’assistant sait repérer' : ''}.</p>{/if}
+      {#each sections as s (s.id)}
+        {#if s.entries.length || (s.id === 'car' && odd.length)}<h3 class="sec">{s.title}</h3>{/if}
+        {#if s.id === 'car' && odd.length}
+          <div class="odd">
+            <span class="note">Sans proposition, à traiter par vos propres règles :</span>
+            <p class="forms">{#each odd.slice(0, 16) as c (c.c)}{const cx = $derived(ctx(c.w))}<span class="oc"><strong class="serif">{charName(c.c)}</strong> ×{fmt(c.n)} <span class="serif muted">dans « {cx.word} »</span></span>{/each}</p>
+          </div>
+        {/if}
+        {#each s.entries as entry (entry.id)}{@render proposal(an, entry)}{/each}
+      {/each}
+      {#if joins?.sure.length || joins?.each.length}<h3 class="sec">Jonctions</h3>{/if}
       {#each JOIN_GROUPS as g (g.id)}
         {const xs = $derived(joins?.[g.id] ?? [])}
         {const all = $derived(open.has('j' + g.id))}
@@ -158,83 +186,30 @@
           </section>
         {/if}
       {/each}
-    {:else}
-      {#if view === 'car'}
-        {const odd = $derived(an.chars.filter((c) => !c.handled))}
-        {#if odd.length}
-          <div class="odd">
-            <span class="kicker">Autres caractères, à traiter par vos propres règles</span>
-            <p class="forms">{#each odd.slice(0, 16) as c (c.c)}{const cx = $derived(ctx(c.w))}<span class="oc"><strong class="serif">{charName(c.c)}</strong> ×{fmt(c.n)} <span class="serif muted">dans « {cx.word} »</span></span>{/each}</p>
-          </div>
-        {/if}
+      {#if present.length}<p class="note present">Déjà dans vos règles : {present.map((e) => e.title).join(', ')}.</p>{/if}
+      {#if an.remaining.length}
+        <details class="rest">
+          <summary>Restera à traiter à la main · {fmt(an.remaining.length)} forme(s) inconnues du lexique{nCapital ? ', dont ' + fmt(nCapital) + ' avec majuscule (noms propres ?)' : ''}</summary>
+          <p class="forms serif">{an.remaining.filter((x) => !/^\p{Lu}/u.test(x.orig)).slice(0, 40).map((x) => x.from + (x.n > 1 ? ' ×' + x.n : '')).join(' · ')}</p>
+        </details>
       {/if}
-      {#if entries.length === presentHere.length}
-        <p class="note">Rien de nouveau à proposer à cette étape pour ce texte.</p>
-      {/if}
-      {#each entries.filter((e) => !an.present.has(e.id)) as entry (entry.id)}
-        {const evs = $derived(an.evals.get(entry.id)!)}
-        {const vi = $derived(sel.chosen.get(entry.id))}
-        {const shown = $derived(evs[vi ?? bestVersion(evs)])}
-        {const kept = $derived(toKeep(an, entry.id, vi ?? bestVersion(evs)))}
-        <section class="entry">
-          <div class="erow">
-            <label class="chk"><input type="checkbox" checked={vi !== undefined} onchange={(e) => setChosen(entry.id, (e.target as HTMLInputElement).checked ? bestVersion(evs) : undefined)} /><span class="name">{entry.title}</span>{#if entry.versions.length === 1}<span class="rule">{entry.versions[0].label}</span>{/if}</label>
-            {#if entry.versions.length === 1}<span class="nums" title={NUMS}><span class={{ gain: worthIt(shown) }}>+{fmt(shown.gainN)}</span>{#if shown.lossN}<span class="lossn">−{fmt(shown.lossN)}</span>{/if}</span>{/if}
-          </div>
-          {#if entry.versions.length > 1}
-            <div class="versions" role="radiogroup" aria-label={'Version : ' + entry.title}>
-              {#each entry.versions as v, k (k)}
-                <label class="ver"><input type="radio" name={'v-' + entry.id} checked={(vi ?? bestVersion(evs)) === k} onchange={() => setChosen(entry.id, k)} /><span>{v.label}</span><span class="nums" title={NUMS}><span class={{ gain: worthIt(evs[k]) }}>+{fmt(evs[k].gainN)}</span>{#if evs[k].lossN}<span class="lossn">−{fmt(evs[k].lossN)}</span>{/if}</span></label>
-              {/each}
-            </div>
-          {/if}
-          {#if shown.gains.length}
-            <p class="forms serif">{#each shown.gains.slice(0, 4) as x, k (k)}{#if k}{' · '}{/if}<span title={ctxText(x.w)}>{chip(x)}{x.n > 1 ? ' ×' + x.n : ''}</span>{/each}{shown.gains.length > 4 ? ' · …' : ''}</p>
-          {/if}
-          {#if kept.length || shown.others}
-            <div class="meta">
-              {#if kept.length}
-                {const more = $derived(kept.length > 4)}
-                {#if vi !== undefined}
-                  <label class="chk small"><input type="checkbox" checked={sel.exc.has(entry.id)} onchange={(e) => setExc(entry.id, (e.target as HTMLInputElement).checked)} /><span>Ne pas toucher : <span class="serif">{list(kept, open.has('l' + entry.id) ? 999 : 4)}</span></span></label>
-                {:else}
-                  <span class="small warn">Abîmerait : <span class="serif">{list(kept, open.has('l' + entry.id) ? 999 : 4)}</span></span>
-                {/if}
-                {#if more}<button type="button" class="btn-link small" aria-expanded={open.has('l' + entry.id)} onclick={() => toggle('l' + entry.id)}>{open.has('l' + entry.id) ? 'moins' : '… (' + fmt(kept.length) + ')'}</button>{/if}
-              {/if}
-              {#if shown.others}<button type="button" class="btn-link small muted" aria-expanded={open.has('o' + entry.id)} onclick={() => toggle('o' + entry.id)} title="Formes changées sans devenir des mots du lexique">{fmt(shown.others)} non reconnue{shown.others > 1 ? 's' : ''}</button>{/if}
-            </div>
-            {#if open.has('o' + entry.id)}<p class="forms small-forms serif">{shown.othersEx.map((x) => chip(x) + (x.n > 1 ? ' ×' + x.n : '')).join(' · ')}{shown.others > shown.othersEx.length ? ' · …' : ''}</p>{/if}
-          {/if}
-        </section>
-      {/each}
-      {#if presentHere.length}<p class="note present">Déjà dans vos règles : {presentHere.map((e) => e.title).join(', ')}.</p>{/if}
     {/if}
   </div>
 
   <footer class="foot">
     <span class="note" title={NUMS}>{an ? '+ devenues reconnues · − abîmées · ' + fmt(an.words) + ' mots, ' + fmt(an.unknown) + ' formes inconnues' : ''}</span>
     <div class="btns">
-      <button type="button" class="btn" disabled={vIndex <= 0} onclick={() => (view = VIEWS[vIndex - 1].id)}>Précédent</button>
-      {#if view !== 'fin'}
-        <button type="button" class="btn-primary" disabled={!an} onclick={() => (view = VIEWS[vIndex + 1].id)}>Suivant</button>
-      {:else}
-        <button type="button" class="btn-primary" disabled={!specs.length} onclick={create}>Créer {specs.length > 1 ? 'les ' + specs.length + ' règles' : 'la règle'}</button>
-      {/if}
+      <button type="button" class="btn-primary" disabled={!specs.length} onclick={create}>{specs.length > 1 ? 'Créer les ' + fmt(specs.length) + ' règles' : 'Créer la règle'}</button>
     </div>
   </footer>
 </Modal>
 
 <style>
-  .steps { flex: none; display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0 24px 10px; border-bottom: 1px solid var(--line); }
-  .stp { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 6px 0; font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; }
-  .stp[aria-current='step'] { color: var(--ink); font-weight: 600; border-bottom-color: var(--blue); }
-  .k { display: inline-flex; width: 18px; height: 18px; border-radius: 50%; align-items: center; justify-content: center; font-size: 11px; background: var(--seg); color: var(--ink-2); }
-  .stp[aria-current='step'] .k { background: var(--blue); color: #fff; }
   .body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 24px; }
-  .lead { margin: 0 0 12px; color: var(--ink-2); line-height: 1.5; }
+  .sec { margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .sec:first-child { margin-top: 0; }
+  .sec + .entry { border-top: 0; padding-top: 2px; }
   .entry { padding: 10px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 3px; }
-  .entry:first-child { border-top: 0; padding-top: 0; }
   .erow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
   .name { font-weight: 600; }
   .chk { display: flex; align-items: center; gap: 8px; cursor: pointer; }
@@ -261,8 +236,8 @@
   .oc { display: inline-block; margin-right: 16px; font-size: 13px; }
   .oc strong { font-size: 18px; }
   .muted { color: var(--muted); }
-  .recap { margin: 0 0 12px; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
-  .recap .serif { font-size: 16px; }
+  .rest { margin-top: 16px; }
+  .rest summary { cursor: pointer; font-size: 13px; color: var(--ink-2); }
   .foot { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--line); }
   .btns { display: flex; gap: 8px; }
 </style>

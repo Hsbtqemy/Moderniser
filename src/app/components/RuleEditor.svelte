@@ -178,12 +178,14 @@
     if (r.kind !== 'lex' && r.kind !== 'join' && r.cs === 'exact') o.push('casse respectée');
     const nx = (r.exc ?? []).length;
     if (nx) o.push(nx + (nx > 1 ? ' exceptions' : ' exception'));
-    const nv = (r.ex ?? []).length + (r.cex ?? []).length;
-    if (nv) o.push(nv + (nv > 1 ? ' vérifications' : ' vérification'));
     return o;
   });
   // ouvertes d'emblée si la règle en utilise déjà (l'éditeur est recréé pour chaque règle)
   let optsOpen = $state(untrack(() => optSummary.length > 0));
+
+  const nChecks = $derived((r.ex ?? []).length + (r.cex ?? []).length);
+  // Lexique et Jonction : l'assistant les écrit, on les choisit rarement
+  let otherKinds = $state(untrack(() => r.kind === 'lex' || r.kind === 'join'));
 
   const title = $derived(ed.isNew ? 'Nouvelle règle' : locked ? 'Règle de profil' : 'Modifier la règle');
 </script>
@@ -208,8 +210,12 @@
     <div role="group" aria-label="Type de règle" class="segs">
       <button type="button" class="seg" aria-pressed={r.kind === 'sub'} onclick={() => set({ kind: 'sub' })}>Remplacement</button>
       <button type="button" class="seg" aria-pressed={r.kind === 'list'} onclick={() => set({ kind: 'list' })}>Liste</button>
+      {#if otherKinds}
       <button type="button" class="seg" aria-pressed={r.kind === 'lex'} onclick={() => set({ kind: 'lex' })}>Lexique</button>
       <button type="button" class="seg" aria-pressed={r.kind === 'join'} onclick={() => set({ kind: 'join' })}>Jonction</button>
+      {:else}
+      <button type="button" class="seg" aria-expanded="false" onclick={() => (otherKinds = true)}>Autre type…</button>
+      {/if}
     </div>
 
     {#if r.kind === 'sub'}
@@ -371,7 +377,12 @@
     </form>
   {/if}
 
-  <div class="kicker">Vérifications</div>
+    </div>
+  </details>
+
+  <details class="opts checks" open={check.bad > 0}>
+    <summary>Vérifications{#if nChecks}<span class={['note', { bad: check.bad }]}> · {check.bad ? check.bad + ' en échec sur ' + nChecks : nChecks}</span>{/if}</summary>
+    <div class="optbody">
   {#each check.ex as x, i (i)}
     <div class="grp">
       <span><span class="serif">{x.a} → {x.b}</span> <span class={x.ok ? 'ok' : 'bad'}>{x.ok ? '✓' : '✗ donne ' + x.got}</span></span>
@@ -441,6 +452,7 @@
   .add { display: flex; gap: 6px; }
   .save { margin-top: 12px; }
   .opts { margin-top: 12px; border-top: 1px solid var(--line-2); padding-top: 8px; }
+  .checks { margin-top: 0; }
   .opts summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-2); min-height: 32px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
   .opts summary .note { font-weight: 400; }
   .optbody { display: flex; flex-direction: column; gap: 8px; padding-bottom: 4px; }

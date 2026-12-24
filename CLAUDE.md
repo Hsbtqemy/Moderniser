@@ -61,16 +61,17 @@ Fait :
 - import et exports ;
 - règles, aperçu, journal, profils de règles ;
 - lexique Grammalecte, avec l'ordre de Lexique 3 ;
-- assistant « Analyser le texte », relançable ;
+- assistant « Analyser le texte », relançable, en une seule page ;
 - **un seul aperçu pour toutes les règles** (« Vérifier les changements », ouvert après l'assistant) : une ligne par forme, les cas douteux en tête, ce qui abîme un mot connu décoché, une seule opération au journal. Les jonctions viennent quand leurs deux mots sont modernisés. L'aperçu d'une seule règle s'ouvre en cliquant dessus ;
 - repérage dans l'aperçu, par le lexique : « abîme un mot connu » et « inconnu au bout » ;
 - **jonctions** : « celle ci » → « celle-ci », soudures, paires particulières ;
-- **jonctions d'après le lexique** : étape de l'assistant, formes sûres et cas à trancher (deux mots seulement ; « vis à vis », « c'est à dire » restent à faire) ;
+- **jonctions d'après le lexique** : rubrique de l'assistant, formes sûres et cas à trancher (deux mots seulement ; « vis à vis », « c'est à dire » restent à faire) ;
 - **table des formes établies** : gardée dans le navigateur, commune à tous les textes, importable et téléchargeable (`.tsv`) ; elle donne au texte ouvert une règle de type liste, placée en tête, qui la suit toute seule (`syncForms`) et se désactive dans la table ; les mots déjà traités gardent leur forme. On l'enrichit par « Établir » sur la fiche d'un mot, en lignes ou par grille. Le contrôle de cohérence, avec « Unifier… », est en tête d'Exporter ;
 - **profils et lexique** : dans Ouvrir et Exporter. Les règles d'exemple ne viennent qu'avec le texte d'exemple ;
 - **grille de paradigme** : saisie d'une liste par genre et nombre, cas sujet et cas régime en option ; formes modernes préremplies par Lexique 3, qui ne dit rien des cas : les formes anciennes sont proposées d'après le texte ou saisies par l'expert. Le moteur ne lit que la liste ;
 - **catalogue du moyen et de l'ancien français** dans l'assistant : abréviations (ꝑ, q̃, ⁊…), consonnes muettes (-ault, faict, doubte, ung), u/v et i/j après consonne, graphies (couraige, cueur, conme, biau, puet…). Pas de choix de période ni de profil de départ : une entrée ne se montre que si elle fait gagner des formes sans en abîmer bien plus (`worthShowing`) ; `ask` marque celles que le lexique juge mal (« deus → dus »), jamais cochées d'office. Les choix d'office sont jugés au bout de toutes les propositions (`spoiled`) : ce qui abîmerait un mot, ou un nom propre, devient une exception ; `FALSE_FRIENDS` (lexicon.ts) tient les faux amis du lexique (« mout » n'est pas « moût »). Mesuré sur FreEM (graphies attendues connues) et sur des textes médiévaux libres : OpenMedFr (CC BY-NC-SA, hors du dépôt), incunables et manuscrits Gallic(orpor)a (CC BY 4.0) ;
-- **une règle par proposition** : une règle `sub` peut enchaîner plusieurs remplacements (`more`, chacun avec sa position et son entourage) ; exceptions et vérifications sont communes. L'éditeur les liste et montre celui qu'on choisit.
+- **une règle par proposition** : une règle `sub` peut enchaîner plusieurs remplacements (`more`, chacun avec sa position et son entourage) ; exceptions et vérifications sont communes. L'éditeur les liste et montre celui qu'on choisit ;
+- **éditeur replié** : Lexique et Jonction sous « Autre type… », les vérifications dans un volet à part, ouvert si l'une échoue.
 
 Suite prévue, dans l'ordre :
 1. **Mots agglutinés** : « lautre », « quil », « cest » → « l'autre », « qu'il », « c'est » (très fréquents avant 1500 ; aucune règle ne sait couper un mot).
