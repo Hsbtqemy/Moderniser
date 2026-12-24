@@ -63,7 +63,7 @@ Fait :
 - règles, aperçu, journal, profils de règles ;
 - lexique Grammalecte, avec l'ordre de Lexique 3 ;
 - assistant « Analyser le texte », relançable, en une seule page ;
-- **un seul aperçu pour toutes les règles** (« Vérifier les changements », ouvert après l'assistant) : une ligne par forme, les cas douteux en tête, ce qui abîme un mot connu décoché, une seule opération au journal. Les jonctions viennent quand leurs deux mots sont modernisés. L'aperçu d'une seule règle s'ouvre en cliquant dessus. Chaque rubrique se coche ou se décoche d'un coup, par la case de son titre ;
+- **un seul aperçu pour toutes les règles** (« Vérifier les changements », ouvert après l'assistant) : une ligne par forme, les cas douteux en tête, ce qui abîme un mot connu décoché, une seule opération au journal. Les jonctions viennent quand leurs deux mots sont modernisés. L'aperçu d'une seule règle s'ouvre en cliquant dessus. Chaque rubrique se coche ou se décoche d'un coup, par la case de son titre (`SectionHead.svelte`, commun à l'aperçu et à l'assistant) ;
 - repérage dans l'aperçu, par le lexique : « abîme un mot connu » et « inconnu au bout » ;
 - **jonctions** : « celle ci » → « celle-ci », soudures, paires particulières ;
 - **jonctions d'après le lexique** : rubrique de l'assistant, formes sûres et cas à trancher (deux mots seulement ; « vis à vis », « c'est à dire » restent à faire) ;
