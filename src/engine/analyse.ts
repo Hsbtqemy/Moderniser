@@ -21,6 +21,7 @@
 import type { Doc } from './text';
 import { compileRule, formsOf, samePart, subParts, type CompiledRule, type RuleDef } from './rules';
 import { FALSE_FRIENDS, isKnownWord, OLD_CHARS, type Lexicon } from './lexicon';
+import { hidesElision } from './splits';
 
 export type Step = 'car' | 'ramistes' | 'graphie' | 'accents' | 'jonctions';
 
@@ -29,7 +30,7 @@ export const STEPS: Array<{ id: Step; title: string }> = [
   { id: 'ramistes', title: 'Lettres u/v et i/j' },
   { id: 'graphie', title: 'Graphies' },
   { id: 'accents', title: 'Accents' },
-  { id: 'jonctions', title: 'Jonctions' },
+  { id: 'jonctions', title: 'Mots à lier ou à couper' },
 ];
 
 type Spec = Omit<RuleDef, 'id' | 'prof'>;
@@ -283,6 +284,10 @@ export interface Analysis {
   remaining: FormEx[];
   /** Forme de chaque forme d'origine (par numéro) après les propositions retenues. */
   finalForms: string[];
+  /** Forme de chaque forme d'origine avant elles : les règles déjà écrites sont passées. */
+  startForms: string[];
+  /** Formes d'origine qu'une liste déjà écrite fixe : aucune proposition n'y touche. */
+  locked: ReadonlySet<number>;
   /** Entrées déjà couvertes par une règle existante. */
   present: Set<string>;
   /** Pour chaque entrée retenue : formes que son changement laisse inconnues au bout des propositions, à ne pas toucher. */
@@ -308,6 +313,7 @@ interface Base {
   firstW: Int32Array;
   chars: CharCount[];
   cur0: string[];
+  locked: Set<number>;
   unknown: number;
   known: (x: string) => boolean;
   exact: (x: string) => boolean;
@@ -358,13 +364,13 @@ function makeBase(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], preKey: 
     return v;
   };
 
-  /** La forme existe telle quelle, accents compris : un mot déjà moderne. */
+  /** La forme existe telle quelle, accents compris : un mot déjà moderne ; ou deux mots collés, à couper (« nest »). */
   const memoExact = new Map<string, boolean>();
   const exact = (x: string) => {
     let v = memoExact.get(x);
     if (v === undefined) {
       const k = x.normalize('NFC').toLowerCase();
-      v = !OLD.test(k) && lex.has(k);
+      v = !OLD.test(k) && (lex.has(k) || hidesElision(doc, k));
       memoExact.set(x, v);
     }
     return v;
@@ -385,14 +391,22 @@ function makeBase(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], preKey: 
 
   // état de départ : les règles déjà écrites, dans l'ordre (sans la règle d'accents)
   const pre = existing.filter((r) => !r.off && r.kind !== 'lex').map((r) => compileRule(r, lex));
+  const locked = new Set<number>();
   const cur0 = ids.map((f) => {
     let s = doc.forms[f];
-    for (const c of pre) s = c.fn(s, doc.forms[f], 0);
+    for (const c of pre) {
+      const fixed = c.final && c.matches?.(s, doc.forms[f]);
+      s = c.fn(s, doc.forms[f], 0);
+      if (fixed) {
+        locked.add(f);
+        break;
+      }
+    }
     return s;
   });
   let unknown = 0;
   for (const s of cur0) if (!known(s)) unknown++;
-  return { doc, lex, preKey, done, ids, count, firstW, chars: [...chars.values()].sort((a, b) => b.n - a.n), cur0, unknown, known, exact };
+  return { doc, lex, preKey, done, ids, count, firstW, chars: [...chars.values()].sort((a, b) => b.n - a.n), cur0, locked, unknown, known, exact };
 }
 
 /**
@@ -419,7 +433,7 @@ export function analyse(
     cache.curs = [];
     cache.evs = [];
   }
-  const { ids, count, firstW, known, exact } = cache.base;
+  const { ids, count, firstW, locked, known, exact } = cache.base;
   let cur = cache.base.cur0;
   // formes en minuscules, pour écarter vite celles qu'une version ne peut pas toucher
   let low: string[] | null = null;
@@ -451,6 +465,7 @@ export function analyse(
           if (froms && !froms.some((x) => low![i].includes(x))) continue;
           const s = cur[i];
           const f = ids[i];
+          if (locked.has(f)) continue;
           let out = s;
           if (entry.step === 'accents') {
             const nfc = s.normalize('NFC');
@@ -525,7 +540,7 @@ export function analyse(
         const next = cur.slice();
         const nextLow = lw.slice();
         for (let i = 0; i < next.length; i++) {
-          if (exc.has(cur[i].toLowerCase()) || !froms.some((x) => lw[i].includes(x))) continue;
+          if (locked.has(ids[i]) || exc.has(cur[i].toLowerCase()) || !froms.some((x) => lw[i].includes(x))) continue;
           next[i] = step(comp, cur[i], doc.forms[ids[i]]);
           if (next[i] !== cur[i]) nextLow[i] = lower(next[i]);
         }
@@ -545,11 +560,16 @@ export function analyse(
   remaining.sort((a, b) => b.n - a.n);
 
   const finalForms = doc.forms.slice();
-  ids.forEach((f, i) => (finalForms[f] = cur[i]));
+  const startForms = doc.forms.slice();
+  const { cur0 } = cache.base;
+  ids.forEach((f, i) => {
+    finalForms[f] = cur[i];
+    startForms[f] = cur0[i];
+  });
 
   const spoiled = findSpoiled(cache.base, taken);
 
-  return { finalForms, spoiled, forms: ids.length, words: doc.wordForm.length, manual: done?.size ?? 0, unknown: cache.base.unknown, chars: cache.base.chars, evals, remaining, present };
+  return { finalForms, startForms, locked, spoiled, forms: ids.length, words: doc.wordForm.length, manual: done?.size ?? 0, unknown: cache.base.unknown, chars: cache.base.chars, evals, remaining, present };
 }
 
 /** Proposition retenue : état du texte avant elle, et ce qu'elle fait d'une forme. */
@@ -567,7 +587,7 @@ interface Taken {
  * - un nom propre probable (jamais en minuscules dans le texte) qu'une graphie change sans mener à un mot connu (Descartes).
  */
 function findSpoiled(base: Base, taken: readonly Taken[]): Map<string, FormEx[]> {
-  const { doc, ids, count, firstW, known } = base;
+  const { doc, ids, count, firstW, locked, known } = base;
   const out = new Map<string, FormEx[]>();
   const lowerForms = new Set(ids.map((f) => doc.forms[f]).filter((x) => x === x.toLowerCase()).map(lower));
   const name = (orig: string) => /^\p{Lu}[^\p{Lu}]+$/u.test(orig) && !lowerForms.has(lower(orig));
@@ -583,6 +603,7 @@ function findSpoiled(base: Base, taken: readonly Taken[]): Map<string, FormEx[]>
     ids.forEach((f, i) => {
       const orig = doc.forms[f];
       const from = t.before[i];
+      if (locked.has(f)) return;
       // inchangée, sans être une exception : rien à juger
       if (t.after[i] === from && !t.exc.has(from.toLowerCase())) return;
       // changée, et reconnue au bout
