@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Engine, buildDoc, docFingerprint, sectionRange, type RuleDef } from '../src/engine';
+import { Engine, Lexicon, buildDoc, docFingerprint, sectionRange, type RuleDef } from '../src/engine';
 import { START_RULES, demoLexicon, descartesDoc, findWord } from './helpers';
 
 const withRule = (rules: RuleDef[], at: number, r: RuleDef) => [...rules.slice(0, at), r, ...rules.slice(at)];
@@ -29,6 +29,33 @@ describe('dépendances entre règles', () => {
     const res = e.candidates('st');
     expect(res.items).toHaveLength(0);
     expect(res.waiting).toBe(1);
+  });
+});
+
+describe('toutes les règles à la fois', () => {
+  const run = (text: string, rules: RuleDef[], words: string[]) => {
+    const e = new Engine(buildDoc([{ role: 'p', text }]), rules, new Lexicon(words));
+    return { e, items: e.overview().items };
+  };
+  it('forme au bout des règles ; la variante que le lexique connaît d’abord ; sinon, à choisir', () => {
+    const { items } = run('cõme cõte a', [
+      { id: 't', kind: 'sub', from: 'õ', to: 'on / om', choice: 'each' },
+      { id: 'a', kind: 'sub', from: 'a', to: 'à / a', pos: 'word', choice: 'each' },
+    ], ['comme', 'comte', 'conte', 'à', 'a']);
+    expect(items.map((x) => [x.forms, x.each])).toEqual([[['comme', 'conme'], false], [['conte', 'comte'], true], [['à', 'a'], true]]);
+  });
+  it('liste définitive respectée ; jonction après les changements des deux mots', () => {
+    const { e, items } = run('quoy que roy', [
+      { id: 'l', kind: 'list', list: 'roy = roy' },
+      { id: 'y', kind: 'sub', from: 'y', to: 'i', pos: 'end' },
+      { id: 'j', kind: 'join', list: 'quoi que = quoique' },
+    ], ['quoi', 'que', 'quoique']);
+    expect(items.map((x) => x.after)).toEqual(['quoi']);
+    e.applyCandidates(e.overview());
+    expect(e.overview().items.map((x) => x.after)).toEqual(['quoique']);
+    const op = e.applyCandidates(e.overview());
+    expect(e.blockText(0)).toBe('quoique roy');
+    expect(e.undo(op.id)).toEqual({ restored: 1, kept: 0 });
   });
 });
 

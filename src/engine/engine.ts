@@ -20,7 +20,7 @@
 
 import type { Doc } from './text';
 import { compileRule, type CompiledRule, type RuleDef } from './rules';
-import { EMPTY_LEXICON, fold, type Lexicon } from './lexicon';
+import { EMPTY_LEXICON, fold, isKnownWord, type Lexicon } from './lexicon';
 
 /** Portée d'une opération : tout le texte, ou un intervalle de blocs [from, to] (bornes comprises). */
 export type Scope = 'all' | { from: number; to: number };
@@ -46,7 +46,15 @@ export interface Candidate {
   deps: string[];
   /** Forme obtenue si ces règles étaient appliquées d'abord. */
   depForm: string;
+  /** Aperçu de toutes les règles : pour chaque forme possible, les règles à appliquer et leur variante. */
+  picks?: ReadonlyArray<ReadonlyMap<string, number>>;
 }
+
+/** Identifiant de l'aperçu de toutes les règles à la fois. */
+export const ALL_RULES = '*';
+
+/** Formes proposées au plus pour un mot, toutes règles confondues. */
+const MAX_OPTIONS = 8;
 
 export interface CandidateResult {
   ruleId: string;
@@ -80,6 +88,8 @@ export interface ChainStep {
 
 export interface OpEntry {
   w: number;
+  /** Règle posée, si l'opération en applique plusieurs. */
+  r?: string;
   /** Variante en place avant l'opération (undefined : règle non appliquée). */
   prevVi?: number;
   /** Variante posée par l'opération. */
@@ -669,6 +679,89 @@ export class Engine {
     return res;
   }
 
+  /**
+   * Toutes les règles à la fois : les mots qu'elles changeraient, de leur forme actuelle à la forme au bout
+   * des règles, dans l'ordre. Une jonction porte sur deux mots déjà modernisés : elle n'est proposée que si
+   * ni l'un ni l'autre n'attend un changement.
+   */
+  overview(scope: Scope = 'all'): CandidateResult {
+    const res: CandidateResult = { ruleId: ALL_RULES, items: [], skipped: 0, fixed: 0, waiting: 0, groups: 0 };
+    const rules = this.compiled.filter((r) => !r.off && !r.join);
+    const busy = new Set<number>();
+    for (const words of this.groups().values()) {
+      const inScope = scope === 'all' ? words : words.filter((w) => this.inScope(scope, w));
+      if (!inScope.length) continue;
+      const formId = this.doc.wordForm[inScope[0]];
+      const dec = this.dec[inScope[0]];
+      const sig = this.sig[inScope[0]];
+      // aucune règle ne change seule la forme : toutes ensemble non plus
+      if (!this.hasProposition(formId, dec, sig)) continue;
+      const before = this.compute(formId, dec, sig).w;
+      const o = this.optionsOf(this.doc.forms[formId], dec, rules);
+      if (o.forms.length === 1 ? o.forms[0] === before : o.forms[0] === before && !o.each) continue;
+      res.groups++;
+      for (const w of inScope) {
+        if (this.manualMap.has(w)) res.skipped++;
+        else {
+          busy.add(w);
+          res.items.push({ w, before, after: o.forms[0], forms: o.forms, each: o.each, deps: [], depForm: '', picks: o.picks });
+        }
+      }
+    }
+    for (const r of this.joinRules())
+      for (const c of this.joinCandidates(r, scope)) {
+        if (busy.has(c.w) || busy.has(c.w2!)) continue;
+        busy.add(c.w).add(c.w2!);
+        res.items.push({ ...c, picks: c.forms.map((_, vi) => new Map([[r.id, vi]])) });
+      }
+    res.items.sort((a, b) => a.w - b.w);
+    return res;
+  }
+
+  /** Formes possibles d'un mot si toutes les règles en attente s'appliquaient, la forme par défaut d'abord. */
+  private optionsOf(orig: string, dec: ReadonlyMap<string, number> | undefined, rules: readonly CompiledRule[]): { forms: string[]; each: boolean; picks: Array<ReadonlyMap<string, number>> } {
+    type State = { s: string; picks: Map<string, number>; locked: boolean };
+    let each = false;
+    let states: State[] = [{ s: orig, picks: new Map(), locked: false }];
+    for (const r of rules) {
+      const had = dec?.get(r.id);
+      const next: State[] = [];
+      const add = (x: State) => {
+        if (next.length < MAX_OPTIONS && !next.some((y) => y.s === x.s)) next.push(x);
+      };
+      for (const st of states) {
+        if (st.locked) {
+          add(st);
+          continue;
+        }
+        const locked = r.final && !!r.matches?.(st.s, orig);
+        const first = r.fn(st.s, orig, had ?? 0);
+        if (had !== undefined || first === st.s) {
+          add(first === st.s && !locked ? st : { ...st, s: first, locked });
+          continue;
+        }
+        const seen = new Set<string>();
+        for (let vi = 0; vi < r.maxVars; vi++) {
+          const s = vi ? r.fn(st.s, orig, vi) : first;
+          if (seen.has(s)) continue;
+          seen.add(s);
+          add({ s, picks: new Map(st.picks).set(r.id, vi), locked });
+        }
+        if (r.each && seen.size > 1) each = true;
+      }
+      states = next;
+    }
+    // une seule des formes à choisir est un mot connu : c'est elle qu'on propose
+    if (each) {
+      const known = states.filter((x) => isKnownWord(this.lex, x.s));
+      if (known.length === 1) {
+        states = [known[0], ...states.filter((x) => x !== known[0])];
+        each = false;
+      }
+    }
+    return { forms: states.map((x) => x.s), each: each && states.length > 1, picks: states.map((x) => x.picks) };
+  }
+
   /** Nombre de candidats de chaque règle (affiché à côté de la règle). Même compte que `candidates(…).items.length`. */
   counts(scope: Scope = 'all'): Map<string, number> {
     const out = new Map<string, number>();
@@ -858,6 +951,7 @@ export class Engine {
    * Un candidat à variante choisie mot par mot n'est appliqué que si une variante a été choisie.
    */
   applyCandidates(result: CandidateResult, opts: { excluded?: ReadonlySet<number>; choices?: ReadonlyMap<number, number>; scopeLabel?: string } = {}): Op {
+    if (result.ruleId === ALL_RULES) return this.applyOverview(result, opts);
     const list: Array<{ w: number; vi: number }> = [];
     for (const it of result.items) {
       if (opts.excluded?.has(it.w)) continue;
@@ -866,6 +960,21 @@ export class Engine {
       list.push({ w: it.w, vi: chosen ?? 0 });
     }
     return this.apply(result.ruleId, list, { scopeLabel: opts.scopeLabel });
+  }
+
+  /** Applique l'aperçu de toutes les règles, en une seule opération du journal. */
+  private applyOverview(result: CandidateResult, opts: { excluded?: ReadonlySet<number>; choices?: ReadonlyMap<number, number>; scopeLabel?: string }): Op {
+    const entries: OpEntry[] = [];
+    const memo = new Map<string, string>();
+    for (const it of result.items) {
+      const chosen = opts.choices?.get(it.w);
+      if (opts.excluded?.has(it.w) || (it.each && chosen === undefined)) continue;
+      for (const [r, vi] of it.picks![chosen ?? 0]) {
+        this.setDecision(it.w, r, vi, memo);
+        entries.push({ w: it.w, r, vi });
+      }
+    }
+    return this.record({ type: 'rule', label: 'Toutes les règles', scopeLabel: opts.scopeLabel, entries });
   }
 
   /** Corrige un mot à la main (ou retient une variante, ou conserve une forme). */
@@ -987,25 +1096,28 @@ export class Engine {
   undo(opId: number): { restored: number; kept: number } {
     const op = this.ops.find((o) => o.id === opId);
     if (!op || op.undone) return { restored: 0, kept: 0 };
-    let restored = 0;
-    let kept = 0;
+    // une opération de plusieurs règles a plusieurs entrées par mot : on compte les mots
+    const restored = new Set<number>();
+    const kept = new Set<number>();
     for (const e of [...op.entries].reverse()) {
-      if (op.type === 'rule' && op.ruleId) {
-        if (this.dec[e.w]?.get(op.ruleId) === e.vi) {
-          this.setDecision(e.w, op.ruleId, e.prevVi);
-          restored++;
-        } else kept++;
+      const rule = e.r ?? op.ruleId;
+      if (op.type === 'rule' && rule) {
+        if (this.dec[e.w]?.get(rule) === e.vi) {
+          this.setDecision(e.w, rule, e.prevVi);
+          restored.add(e.w);
+        } else kept.add(e.w);
       } else {
         const cur = this.manualMap.get(e.w);
         const same = cur === e.manual || (cur && e.manual && cur.text === e.manual.text && cur.kind === e.manual.kind);
         if (same) {
           this.setManualEntry(e.w, e.prevManual);
-          restored++;
-        } else kept++;
+          restored.add(e.w);
+        } else kept.add(e.w);
       }
     }
     op.undone = true;
-    return { restored, kept };
+    for (const w of kept) restored.delete(w);
+    return { restored: restored.size, kept: kept.size };
   }
 
   // ---------------------------------------------------------------- bilan

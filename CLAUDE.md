@@ -39,7 +39,7 @@ Il fait partie d'un projet plus large d'édition numérique (index, lexique, bib
   - `rules.ts` : types de règles `sub`, `list`, `lex` et `join` (jonctions).
   - `grid.ts` : la grille de paradigme, dont on tire une liste.
   - `near.ts` : formes du texte proches d'une forme moderne (écriture simplifiée, puis écart), proposées dans la grille.
-  - `engine.ts` : décisions, aperçu, journal, état.
+  - `engine.ts` : décisions, aperçu (d'une règle : `candidates` ; de toutes : `overview`), journal, état.
   - `analyse.ts` : l'assistant.
   - `lexicon.ts` : le lexique.
   - `joins.ts` : jonctions d'après le lexique (listes « sûres » et « à trancher »).
@@ -62,6 +62,7 @@ Fait :
 - règles, aperçu, journal, profils de règles ;
 - lexique Grammalecte, avec l'ordre de Lexique 3 ;
 - assistant « Analyser le texte », relançable ;
+- **un seul aperçu pour toutes les règles** (« Vérifier les changements », ouvert après l'assistant) : une ligne par forme, les cas douteux en tête, ce qui abîme un mot connu décoché, une seule opération au journal. Les jonctions viennent quand leurs deux mots sont modernisés. L'aperçu d'une seule règle s'ouvre en cliquant dessus ;
 - repérage dans l'aperçu, par le lexique : « abîme un mot connu » et « inconnu au bout » ;
 - **jonctions** : « celle ci » → « celle-ci », soudures, paires particulières ;
 - **jonctions d'après le lexique** : étape de l'assistant, formes sûres et cas à trancher (deux mots seulement ; « vis à vis », « c'est à dire » restent à faire) ;

@@ -6,6 +6,7 @@
  */
 
 import {
+  ALL_RULES,
   compileRule,
   docFingerprint,
   EMPTY_LEXICON,
@@ -353,11 +354,12 @@ export class Atelier {
     const pv = this.preview;
     if (!e || !pv) return;
     if (pv.kind === 'rule') {
-      if (!e.rule(pv.ruleId)) {
+      const result = this.candidatesOf(pv.ruleId, pv.scope);
+      if (!result) {
         this.preview = null;
         return;
       }
-      this.preview = { ...pv, result: e.candidates(pv.ruleId, this.toEngineScope(pv.scope)) };
+      this.preview = { ...pv, result };
     } else {
       const words = pv.words.filter((w) => (pv.unify || !e.manual(w)) && e.form(w) !== this.manualText(pv, w));
       this.preview = words.length ? { ...pv, words } : null;
@@ -443,8 +445,8 @@ export class Atelier {
     this.sel = null;
     this.leftTab = 'regles';
     this.leftOpen = true;
-    this.notice = defs.length + (defs.length > 1 ? ' règles créées' : ' règle créée') + ' : rien n’est appliqué. Cliquez sur chacune, dans l’ordre, pour vérifier son aperçu.';
     this.touch();
+    this.openPreview(ALL_RULES);
     return defs.length;
   }
 
@@ -740,23 +742,35 @@ export class Atelier {
 
   // ------------------------------------------------------------ aperçu d'une règle
 
+  /** Changements proposés par une règle, ou par toutes (`ALL_RULES`). */
+  private candidatesOf(ruleId: string, scope: ScopeSel): CandidateResult | null {
+    const e = this.engine;
+    if (!e) return null;
+    if (ruleId === ALL_RULES) return e.overview(this.toEngineScope(scope));
+    return e.rule(ruleId) ? e.candidates(ruleId, this.toEngineScope(scope)) : null;
+  }
+
+  /** Aperçu d'une règle, ou de toutes à la fois (`ALL_RULES`). */
   openPreview(ruleId: string) {
     const e = this.engine;
     if (!e) return;
+    const all = ruleId === ALL_RULES;
     const r = e.rule(ruleId);
-    if (!r) return;
+    if (!r && !all) return;
     if (this.edit && this.edit.id !== ruleId && !this.leaveEdit()) return;
     const keep = this.preview?.kind === 'rule' && this.preview.ruleId === ruleId ? this.preview : null;
     this.preview = {
       kind: 'rule',
       ruleId,
-      label: r.label,
+      label: r?.label ?? 'Toutes les règles',
       scope: this.scope,
-      result: e.candidates(ruleId, this.engineScope),
+      result: this.candidatesOf(ruleId, this.scope)!,
       excluded: keep ? keep.excluded : new Set(),
       choices: keep ? keep.choices : new Map(),
     };
     if (!keep) this.previewAt = Date.now();
+    // un mot connu qui ne le serait plus : à cocher si on le veut vraiment
+    if (all && !keep) this.excludeDamage();
     this.tab = 'apercu';
     this.rightOpen = true;
     this.side = null;
@@ -774,11 +788,12 @@ export class Atelier {
     return true;
   }
 
-  togglePreviewItem(w: number) {
+  /** Retient ou écarte des mots de l'aperçu. */
+  keepPreview(words: readonly number[], on: boolean) {
     const pv = this.preview;
     if (!pv) return;
     const ex = new Set(pv.excluded);
-    if (ex.has(w)) ex.delete(w);
+    for (const w of words) if (on) ex.delete(w);
     else ex.add(w);
     this.preview = { ...pv, excluded: ex } as typeof pv;
   }
@@ -791,13 +806,15 @@ export class Atelier {
     this.preview = { ...pv, excluded: ex } as typeof pv;
   }
 
-  choosePreview(w: number, vi: number) {
+  choosePreview(words: readonly number[], vi: number) {
     const pv = this.preview;
     if (pv?.kind !== 'rule') return;
     const ch = new Map(pv.choices);
-    ch.set(w, vi);
     const ex = new Set(pv.excluded);
-    ex.delete(w);
+    for (const w of words) {
+      ch.set(w, vi);
+      ex.delete(w);
+    }
     this.preview = { ...pv, choices: ch, excluded: ex };
   }
 
@@ -816,6 +833,8 @@ export class Atelier {
     const c = this.deadCache;
     if (c && c.result === pv.result && c.choices === pv.choices && c.lex === this.lexicon) return c.out;
     const lex = this.lexicon;
+    // toutes les règles : la forme proposée est déjà celle du bout
+    const all = pv.ruleId === ALL_RULES;
     const above = e.rules.slice(0, Math.max(0, e.rules.findIndex((r) => r.id === pv.ruleId))).filter((r) => !r.off);
     // une liste de formes définitives fixe la forme : les règles placées après n'y touchent pas
     const fixed = e.rule(pv.ruleId)?.final;
@@ -837,14 +856,14 @@ export class Atelier {
         let first = '';
         let ok = false;
         for (const f of forms) {
-          const t = fixed ? f : e.tailForm(pv.ruleId, f, orig, pending, it.before);
+          const t = fixed || all ? f : e.tailForm(pv.ruleId, f, orig, pending, it.before);
           if (isKnownWord(lex, t)) {
             ok = true;
             break;
           }
           first ||= t;
         }
-        if (!ok) d = { end: first, damage: isKnownWord(lex, e.tailForm(pv.ruleId, it.before, orig, pending)) };
+        if (!ok) d = { end: first, damage: isKnownWord(lex, all ? it.before : e.tailForm(pv.ruleId, it.before, orig, pending)) };
         memo.set(key, d);
       }
       if (d) out.set(it.w, d);
@@ -883,34 +902,17 @@ export class Atelier {
         pv.unify ? pv.label : 'Correction manuelle étendue',
       );
     }
+    if (pv.kind === 'rule' && pv.ruleId === ALL_RULES) {
+      // reste à l'écran ce qui n'est pas tranché : formes à choisir, jonctions des mots modernisés
+      this.preview = { ...pv, choices: new Map() };
+      this.touch();
+      const left = this.preview as Preview;
+      if (left.result.items.every((it) => left.excluded.has(it.w))) this.preview = null;
+      this.previewAt = Date.now();
+      return;
+    }
     this.preview = null;
     this.touch();
-    // on enchaîne sur la règle suivante qui a des changements à proposer
-    if (pv.kind === 'rule') this.openNext(pv.ruleId);
-  }
-
-  /** Règle suivante (dans l'ordre d'application) qui propose des changements dans la portée choisie. */
-  nextRule(ruleId: string): string | null {
-    const e = this.engine;
-    if (!e) return null;
-    const defs = e.ruleDefs;
-    const i = defs.findIndex((x) => x.id === ruleId);
-    const counts = this.counts;
-    for (let j = i + 1; j < defs.length; j++) if (!defs[j].off && (counts.get(defs[j].id) ?? 0) > 0) return defs[j].id;
-    return null;
-  }
-
-  private openNext(ruleId: string) {
-    const next = this.nextRule(ruleId);
-    if (next) this.openPreview(next);
-    else this.preview = null;
-  }
-
-  /** Passe à la règle suivante sans rien appliquer. */
-  skipPreview() {
-    const pv = this.preview;
-    if (pv?.kind === 'rule') this.openNext(pv.ruleId);
-    else this.preview = null;
   }
 
   discardPreview() {

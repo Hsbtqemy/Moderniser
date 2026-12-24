@@ -1,7 +1,7 @@
 <script lang="ts">
   import { atelier as a, type LeftTab } from '../state.svelte';
   import { EXAMPLE_PROFILE } from '../sample';
-  import { FORMS_PROFILE } from '../../engine';
+  import { ALL_RULES, FORMS_PROFILE } from '../../engine';
   import Icon from './Icon.svelte';
 
   const tabs: Array<{ id: LeftTab; label: string }> = [
@@ -46,6 +46,7 @@
     return [...(a.engine?.rules ?? [])];
   });
   const nRules = $derived(rules.length);
+  const nProps = $derived([...a.counts.values()].some((n) => n > 0));
   const profRules = (id: string) => a.engine?.ruleDefs.filter((r) => (r.prof ?? 'texte') === id).length ?? 0;
   const exampleLoaded = $derived(a.profils.some((p) => p.id === EXAMPLE_PROFILE.profil.id));
   let err = $state('');
@@ -87,6 +88,7 @@
         <button type="button" class="btn-link analyse" onclick={() => a.openAnalyse()}>Analyser le texte pour proposer des règles…</button>
         <button type="button" class="btn-link analyse" onclick={() => a.openForms()}>Formes établies et cohérence…</button>
         {#if a.engine && nRules}
+          <button type="button" class="btn-primary all" disabled={!nProps} aria-pressed={a.preview?.kind === 'rule' && a.preview.ruleId === ALL_RULES} onclick={() => a.openPreview(ALL_RULES)}>Vérifier les changements</button>
           <div class="occ">occurrences</div>
           <div class="rules">
             {#each rules as r, i (r.id)}
@@ -115,7 +117,6 @@
               </div>
             {/each}
           </div>
-          <p class="note">Appliquées dans l'ordre de la liste, après aperçu.</p>
         {:else}
           <p class="note">Aucune règle pour l'instant.</p>
           {#if !exampleLoaded}<button type="button" class="btn-link" onclick={loadExample}>Charger les règles d'exemple</button>{/if}
@@ -184,6 +185,7 @@
   .scopes .seg { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
   .analyse { display: block; margin: 0 0 6px; text-align: left; }
+  .all { width: 100%; justify-content: center; margin: 6px 0; }
   .occ { text-align: right; font-size: 12px; color: var(--muted); margin: 4px 44px 4px 0; }
   .rules { display: flex; flex-direction: column; gap: 1px; margin: 0 -8px; }
   .rule { display: flex; align-items: center; gap: 2px; }
