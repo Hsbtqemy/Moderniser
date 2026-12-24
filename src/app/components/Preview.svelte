@@ -3,6 +3,7 @@
   import { ALL_RULES } from '../../engine';
   import { contextParts } from '../../io';
   import { EXAMPLE_PROFILE } from '../sample';
+  import SectionHead from './SectionHead.svelte';
 
   const nRules = $derived.by(() => {
     void a.rev;
@@ -41,7 +42,8 @@
     }
     return [...by.values()].sort((x, y) => x.rank - y.rank || y.words.length - x.words.length);
   });
-  const perRank = $derived(RANKS.map((_, k) => rows.filter((r) => r.rank === k).length));
+  // sous des titres de rubrique, les lignes sont en retrait
+  const titled = $derived(pv?.kind === 'rule' && rows.length > 0 && rows[0].rank < 3);
   let open = $state.raw(new Set<string>());
   const toggle = (k: string) => {
     const s = new Set(open);
@@ -56,6 +58,22 @@
     return words.every((w) => choices?.get(w) === c) ? c : undefined;
   };
   const kept = (r: Row, w: number) => !pv!.excluded.has(w) && (!r.each || !!choices?.has(w));
+  /** Par rubrique, lignes non affichées comprises. `can` : mots que l'on peut retenir (une variante à choisir ne compte qu'une fois choisie). */
+  const sections = $derived(
+    RANKS.map((_, k) => {
+      const s = { lines: 0, words: [] as number[], can: 0, kept: 0 };
+      for (const r of pv ? rows : []) {
+        if (r.rank !== k) continue;
+        s.lines++;
+        for (const w of r.words) {
+          s.words.push(w);
+          if (!r.each || choices?.has(w)) s.can++;
+          if (kept(r, w)) s.kept++;
+        }
+      }
+      return s;
+    }),
+  );
 
   const nSel = $derived.by(() => {
     void pv;
@@ -126,13 +144,16 @@
       <button type="button" class="btn-link" onclick={() => a.setAllPreview(false)}>Tout décocher</button>
       {#if nDamageKept}<button type="button" class="btn-link" title="Sans ce changement, le mot serait reconnu au bout des règles ; avec, il ne l'est plus." onclick={() => a.excludeDamage()}>Décocher les {nDamageKept.toLocaleString('fr-FR')} qui abîment un mot</button>{/if}
     </div>
-    <div class="tbl">
+    <div class={["tbl", { titled }]}>
       {#each rows.slice(0, shownN) as r, i (r.key)}
         {const ch = $derived(chosen(r.words))}
         {const nKept = $derived(r.words.filter((w) => kept(r, w)).length)}
         {const isOpen = $derived(open.has(r.key))}
         {#if i === 0 || rows[i - 1].rank !== r.rank}
-          {#if pv.kind === 'rule' && (r.rank < 3 || i > 0)}<h3 class="kicker sec">{RANKS[r.rank]} <span class="n">{perRank[r.rank].toLocaleString('fr-FR')}</span></h3>{/if}
+          {#if pv.kind === 'rule' && (r.rank < 3 || i > 0)}
+            {const s = $derived(sections[r.rank])}
+            <SectionHead title={RANKS[r.rank]} count={s.lines} can={s.can} kept={s.kept} onkeep={(on) => a.keepPreview(s.words, on)} />
+          {/if}
         {/if}
         <div class="line">
           <input type="checkbox" checked={nKept === r.words.length} indeterminate={nKept > 0 && nKept < r.words.length} disabled={r.each && !r.words.some((w) => choices?.has(w))} onchange={(e) => a.keepPreview(r.words, (e.target as HTMLInputElement).checked)} aria-label={'Garder ' + r.before + ' → ' + r.forms.join(' / ')} />
@@ -173,10 +194,10 @@
   .label { font-size: 18px; }
   .tools { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .tbl { border-top: 1px solid var(--line); margin: 0 -16px; overflow-x: auto; }
-  .sec { margin: 0; padding: 12px 16px 4px; }
   .n { font-family: var(--sans); font-size: 12px; font-weight: 400; color: var(--muted); }
-  .line { display: flex; gap: 10px; padding: 4px 16px; border-bottom: 1px solid var(--line-2); }
-  .line input { flex: none; align-self: flex-start; margin: 7px 0 0; accent-color: var(--blue); }
+  .line { display: flex; gap: 8px; padding: 4px 16px; border-bottom: 1px solid var(--line-2); }
+  .line input { flex: none; align-self: flex-start; width: 16px; height: 16px; margin: 5px 0 0; accent-color: var(--blue); }
+  .titled .line { padding-left: 40px; }
   .chg { flex: 1; min-width: 0; }
   .head { display: flex; width: 100%; justify-content: space-between; align-items: baseline; gap: 8px; min-height: 26px; padding: 0; border: 0; background: transparent; text-align: left; font-size: 16px; overflow-wrap: anywhere; }
   .occ { display: flex; gap: 8px; padding: 2px 0; }

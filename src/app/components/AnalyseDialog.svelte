@@ -3,6 +3,7 @@
   import { analyse, bestVersion, CATALOG, defaultSelection, findJoins, findSplits, joinRules, splitRules, newCache, pairText, rulesFor, STEPS, worthIt, worthShowing, type Analysis, type CatalogEntry, type JoinEx, type Selection, type SplitEx, type Step, toKeep } from '../../engine';
   import { contextParts } from '../../io';
   import Modal from './Modal.svelte';
+  import SectionHead from './SectionHead.svelte';
   import { untrack } from 'svelte';
 
   // ------------------------------------------------------------ analyse
@@ -58,6 +59,25 @@
     }
     sel = { chosen, exc };
   }
+  /** Toute une rubrique : les exceptions se jugent une fois tout coché. */
+  function setSection(entries: readonly CatalogEntry[], on: boolean) {
+    const chosen = new Map(sel.chosen);
+    const exc = new Map(sel.exc);
+    const added = on ? entries.filter((e) => !chosen.has(e.id)) : [];
+    for (const e of added) chosen.set(e.id, bestVersion(an!.evals.get(e.id)!));
+    if (!on) for (const e of entries) {
+      chosen.delete(e.id);
+      exc.delete(e.id);
+    }
+    if (added.length) {
+      const next = run({ chosen, exc: new Map(exc) });
+      for (const e of added) {
+        const xs = toKeep(next, e.id, chosen.get(e.id)!);
+        if (xs.length) exc.set(e.id, new Set(xs.map((x) => x.from.toLowerCase())));
+      }
+    }
+    sel = { chosen, exc };
+  }
   function setExc(id: string, on: boolean) {
     const exc = new Map(sel.exc);
     const vi = sel.chosen.get(id);
@@ -109,6 +129,11 @@
   };
   const present = $derived(an ? CATALOG.filter((e) => an.present.has(e.id)) : []);
   const links = $derived((joins ? joins.sure.length + joins.each.length : 0) + (splits ? splits.sure.length + splits.each.length : 0));
+  const linkKeeps = $derived([joins?.sure.length && keepJoins.sure, joins?.each.length && keepJoins.each, splits?.sure.length && keepSplits.sure, splits?.each.length && keepSplits.each].filter((x) => typeof x === 'boolean'));
+  function setLinks(on: boolean) {
+    keepJoins = { sure: on, each: on };
+    keepSplits = { sure: on, each: on };
+  }
   const nothing = $derived(!odd.length && !sections.some((s) => s.entries.length) && !links);
 </script>
 
@@ -179,7 +204,7 @@
     {:else}
       {#if nothing}<p class="note">Rien de nouveau à proposer{nExisting ? ' : vos règles couvrent déjà ce que l’assistant sait repérer' : ''}.</p>{/if}
       {#each sections as s (s.id)}
-        {#if s.entries.length || (s.id === 'car' && odd.length)}<h3 class="sec">{s.title}</h3>{/if}
+        {#if s.entries.length || (s.id === 'car' && odd.length)}<div class="sec"><SectionHead title={s.title} can={s.entries.length} kept={s.entries.filter((e) => sel.chosen.has(e.id)).length} onkeep={s.entries.length ? (on) => setSection(s.entries, on) : undefined} /></div>{/if}
         {#if s.id === 'car' && odd.length}
           <div class="odd">
             <span class="note">Sans proposition, à traiter par vos propres règles :</span>
@@ -188,7 +213,7 @@
         {/if}
         {#each s.entries as entry (entry.id)}{@render proposal(an, entry)}{/each}
       {/each}
-      {#if links}<h3 class="sec">{STEPS.find((s) => s.id === 'jonctions')!.title}</h3>{/if}
+      {#if links}<div class="sec"><SectionHead title={STEPS.find((s) => s.id === 'jonctions')!.title} can={linkKeeps.length} kept={linkKeeps.filter(Boolean).length} onkeep={setLinks} /></div>{/if}
       {#if joins && splits}
         {@render group('js', 'À lier', joins.sureN, joins.sure.map((x) => ({ w: x.w, text: joinChip(x) })), keepJoins.sure, (on) => (keepJoins.sure = on))}
         {@render group('je', 'À lier ou non selon le sens, au cas par cas', joins.eachN, joins.each.map((x) => ({ w: x.w, text: joinChip(x) })), keepJoins.each, (on) => (keepJoins.each = on))}
@@ -215,10 +240,11 @@
 
 <style>
   .body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 24px; }
-  .sec { margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--ink-2); }
-  .sec:first-child { margin-top: 0; }
-  .sec + .entry { border-top: 0; padding-top: 2px; }
-  .entry { padding: 10px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 3px; }
+  .sec { margin: 12px -24px 0; --sec-pad: 24px; }
+  .sec:first-child { margin-top: -16px; }
+  .sec + .entry { border-top: 0; }
+  .sec + .odd { padding-top: 8px; }
+  .entry { margin-left: 24px; padding: 10px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 3px; }
   .erow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
   .name { font-weight: 600; }
   .chk { display: flex; align-items: center; gap: 8px; cursor: pointer; }
@@ -241,7 +267,7 @@
   .forms { font-size: 16px; line-height: 1.5; margin: 2px 0; overflow-wrap: anywhere; }
   .entry > .forms:not(.small-forms):not(.wrap) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .small-forms { font-size: 14px; color: var(--ink-2); }
-  .odd { padding-bottom: 12px; }
+  .odd { margin-left: 24px; padding-bottom: 12px; }
   .oc { display: inline-block; margin-right: 16px; font-size: 13px; }
   .oc strong { font-size: 18px; }
   .muted { color: var(--muted); }
