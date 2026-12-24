@@ -2,18 +2,18 @@
   import { count } from '../format';
   import { atelier as a } from '../state.svelte';
   import { download } from '../storage';
-  import { exportDocx, exportPendingTsv, exportPlainText, exportReport, exportTei, exportTeiPair, pendingRows, revisionPreview, saveProfile, writeZip, type RevisionPart } from '../../io';
+  import { exportDocx, exportOdt, exportPendingTsv, exportPlainText, exportReport, exportTei, exportTeiPair, pendingRows, revisionPreview, saveProfile, writeZip, ODT_TYPE, type RevisionPart } from '../../io';
   import Coherence from './Coherence.svelte';
   import Icon from './Icon.svelte';
 
   // présentés par usage ; la version (modernisé, original, les deux) se choisit avec les mêmes mots partout où elle a un sens
   type Use = 'lire' | 'relire' | 'tei' | 'txt' | 'tsv' | 'report' | 'profil';
   type Version = 'reg' | 'orig' | 'both';
-  interface UseInfo { id: Use; label: string; meta: string; scope: boolean; versions?: Version[] }
+  interface UseInfo { id: Use; label: string; meta: string; scope: boolean; versions?: Version[]; doc?: boolean }
 
   const MAIN: UseInfo[] = [
-    { id: 'lire', label: 'Lire ou mettre en page', meta: 'Word (.docx)', scope: true, versions: ['reg', 'orig'] },
-    { id: 'relire', label: 'Faire relire', meta: 'Word, chaque changement à accepter ou à refuser (.docx)', scope: true },
+    { id: 'lire', label: 'Lire ou mettre en page', meta: 'document mis en forme, Word ou LibreOffice', scope: true, doc: true, versions: ['reg', 'orig'] },
+    { id: 'relire', label: 'Faire relire', meta: 'chaque changement à accepter ou à refuser, dans Word ou LibreOffice', scope: true, doc: true },
     { id: 'tei', label: 'Publier une édition numérique', meta: 'TEI (.xml)', scope: true, versions: ['reg', 'orig', 'both'] },
   ];
   const OTHERS: UseInfo[] = [
@@ -24,10 +24,16 @@
   ];
   const VERSIONS: Record<Version, string> = { reg: 'Modernisé', orig: 'Original', both: 'Les deux' };
   const SUFFIX: Record<Version, string> = { reg: '-modernise', orig: '-original', both: '' };
+  const DOCS = {
+    docx: { label: 'Word (.docx)', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', make: exportDocx },
+    odt: { label: 'OpenDocument (.odt)', type: ODT_TYPE, make: exportOdt },
+  };
+  type DocFmt = keyof typeof DOCS;
   const VIEW_MAX = 6000;
 
   let use = $state<Use>('lire');
   let versions = $state<Partial<Record<Use, Version>>>({ lire: 'reg', tei: 'both', txt: 'reg' });
+  let docFmt = $state<DocFmt>('docx');
   let twoFiles = $state(false);
   let profId = $state(a.profils[a.profils.length - 1]?.id ?? 'texte');
   let status = $state('');
@@ -36,7 +42,7 @@
   const scope = $derived(a.engineScope);
   const base = $derived(a.meta.file + (a.scope === 'all' ? '' : '-extrait'));
 
-  // un fichier Word est long à fabriquer sur un gros texte : seulement au téléchargement
+  // un document est long à fabriquer sur un gros texte : seulement au téléchargement
   type Data = string | Uint8Array;
   interface Out { name: string; data: Data | (() => Data); type: string; view: string; summary?: string; revisions?: { parts: RevisionPart[]; cut: boolean } }
 
@@ -62,9 +68,9 @@
         const v = versions.lire === 'orig' ? 'orig' : 'reg';
         const mode = use === 'relire' ? 'compare' : v;
         return {
-          name: base + (use === 'relire' ? '-relecture' : SUFFIX[v]) + '.docx',
-          data: () => exportDocx(e, a.meta, { scope, mode }),
-          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          name: base + (use === 'relire' ? '-relecture' : SUFFIX[v]) + '.' + docFmt,
+          data: () => DOCS[docFmt].make(e, a.meta, { scope, mode }),
+          type: DOCS[docFmt].type,
           view: use === 'relire' ? '' : exportPlainText(e, scope, v),
           revisions: use === 'relire' ? revisionPreview(e, scope, VIEW_MAX) : undefined,
         };
@@ -108,13 +114,20 @@
 
 {#snippet choice(u: UseInfo)}
   <label class="fmt"><input type="radio" name="io-use" checked={use === u.id} onchange={() => { use = u.id; status = ''; }} /><span><span class="fl">{u.label}</span><span class="note">{u.meta}</span></span></label>
-  {#if use === u.id && u.versions}
+  {#if use === u.id && (u.versions || u.doc)}
     <div class="sub">
-      <div role="group" aria-label="Version" class="segs">
+      {#if u.versions}<div role="group" aria-label="Version" class="segs">
         {#each u.versions as v (v)}
           <button type="button" class="seg" aria-pressed={versions[u.id] === v} onclick={() => { versions[u.id] = v; status = ''; }}>{VERSIONS[v]}</button>
         {/each}
-      </div>
+      </div>{/if}
+      {#if u.doc}
+        <div role="group" aria-label="Format" class="segs">
+          {#each Object.keys(DOCS) as DocFmt[] as d (d)}
+            <button type="button" class="seg" aria-pressed={docFmt === d} onclick={() => { docFmt = d; status = ''; }}>{DOCS[d].label}</button>
+          {/each}
+        </div>
+      {/if}
       {#if u.id === 'tei' && versions.tei === 'both'}
         <label class="two"><input type="checkbox" bind:checked={twoFiles} onchange={() => (status = '')} />En deux fichiers séparés</label>
       {/if}

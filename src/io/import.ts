@@ -219,6 +219,8 @@ const odtName = (s: string) => s.replace(/_20_/g, ' ').replace(/_5f_/g, '_');
 
 /** Lit content.xml d'un .odt. */
 export function parseOdt(xml: string): Parsed {
+  // modifications suivies : on lit la version acceptée, sans les passages supprimés, rangés à part
+  xml = xml.replace(/<text:tracked-changes\b[\s\S]*?<\/text:tracked-changes>/g, '');
   const tmap = new Map<string, Fmt>();
   const pmap = new Map<string, { parent?: string; f: Fmt }>();
   xml.replace(/<style:style\b([^>]*)>([\s\S]*?)<\/style:style>/g, (m, a: string, inner: string) => {

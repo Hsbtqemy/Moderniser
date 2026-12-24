@@ -10,6 +10,7 @@ import {
   applyRoles,
   docFromSource,
   exportDocx,
+  exportOdt,
   exportPendingTsv,
   exportPlainText,
   exportReport,
@@ -204,6 +205,34 @@ describe('export Word', () => {
     expect(md).toContain('[^1]');
     expect(md).toMatch(/^> Ie pense, donc ie suis\./m);
     expect(md).toContain('M^r^');
+  });
+});
+
+describe('export OpenDocument', () => {
+  const read = async (odt: Uint8Array) => applyRoles((await readTextFile('x.odt', odt)).parsed);
+
+  it('donne le même document que Word, modernisé et original', async () => {
+    const { e, meta, blocs } = await descartes();
+    for (const mode of ['reg', 'orig'] as const) {
+      const word = applyRoles((await readTextFile('x.docx', exportDocx(e, meta, { mode }))).parsed);
+      const odt = await read(exportOdt(e, meta, { mode }));
+      expect(odt.map((b) => [b.role, b.level, b.runs])).toEqual(word.map((b) => [b.role, b.level, b.runs]));
+      if (mode === 'orig') expect(odt.map((b) => runsText(b.runs))).toEqual(blocs.map((b) => runsText(b.runs)));
+    }
+  });
+
+  it('version comparée : modifications suivies, relue comme acceptée', async () => {
+    const { e, meta } = await descartes();
+    const odt = exportOdt(e, meta, { mode: 'compare', date: '2026-01-01T00:00:00Z' });
+    const xml = (await (await readZip(odt))('content.xml')) ?? '';
+    expect(xml).toMatch(/<text:deletion>.*?<text:p text:style-name="Standard">eſtre<\/text:p><\/text:deletion>/);
+    expect(xml).toMatch(/<text:change text:change-id="ct\d+"\/><text:change-start text:change-id="(ct\d+)"\/>être<text:change-end text:change-id="\1"\/>/);
+    expect(allText(new Engine(docFromSource(await read(odt))))).toBe(allText(e));
+  });
+
+  it('le type du fichier vient en premier dans l’archive', async () => {
+    const { e, meta } = await descartes();
+    expect(new TextDecoder().decode(exportOdt(e, meta).slice(30, 77))).toBe('mimetypeapplication/vnd.oasis.opendocument.text');
   });
 });
 

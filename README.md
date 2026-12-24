@@ -111,15 +111,15 @@ Le code est dans [`src/io`](src/io). Tout se fait dans le navigateur ; rien n'es
 - Chaque style du document reçoit un rôle (titre 1 à 3, paragraphe, citation, vers, ou ignoré) ; le rôle est deviné d'après le nom du style et l'expert le corrige. Un paragraphe court entièrement en gras est signalé : c'est souvent un titre sans style.
 - Un rapport d'import liste les blocs, les mots, les notes, les caractères anciens trouvés (ſ, &, voyelles tildées…) et les points à vérifier (deux sortes d'apostrophes, mises en forme non reprises).
 
-**Export.** Le panneau part de l'usage : lire ou mettre en page (Word), faire relire (Word en révisions), publier une édition numérique (TEI) ; le reste est sous « Autres ». Là où la version se choisit, la question est la même : modernisé, original et, pour la TEI, les deux.
+**Export.** Le panneau part de l'usage : lire ou mettre en page, faire relire (chaque changement en révision), l'un et l'autre en Word ou en OpenDocument, publier une édition numérique (TEI) ; le reste est sous « Autres ». Là où la version se choisit, la question est la même : modernisé, original et, pour la TEI, les deux.
 
 | Export | Contenu |
 |---|---|
 | TEI, les deux, en un fichier | Chaque mot changé en `<choice><orig>…</orig><reg>…</reg></choice>` ; `type` dit d'où vient la forme (règle, correction manuelle, variante choisie, forme conservée) et `ana` renvoie aux règles appliquées, listées dans l'en-tête. |
 | TEI, les deux, en deux fichiers | Transcription de l'original et version modernisée, séparées. |
 | TEI, modernisé ou original | Une seule version, sans `<choice>`. |
-| Word | Version modernisée ou transcription de l'original. Styles Word (Titre 1 à 3, Citation, Vers), vraies notes de bas de page. |
-| Word, pour relecture | Les deux versions : chaque changement est une révision Word que l'on peut accepter ou refuser. |
+| Word ou OpenDocument | Version modernisée ou transcription de l'original. Styles (Titre 1 à 3, Citation, Vers), vraies notes de bas de page. |
+| Word ou OpenDocument, pour relecture | Les deux versions : chaque changement est une révision que l'on peut accepter ou refuser dans Word ou LibreOffice. |
 | Mots en attente | Tableau (tabulations, s'ouvre dans un tableur) : mot, propositions, règle, contexte. |
 | Rapport | Règles dans l'ordre, mots touchés par chacune, bilan. |
 | Texte brut | Version modernisée ou original, notes à la fin. |
