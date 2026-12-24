@@ -35,5 +35,5 @@
   .dlg::backdrop { background: rgba(26, 28, 32, 0.35); }
   .head { flex: none; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 24px 10px; }
   .title { margin: 0 0 4px; font-family: var(--serif); font-weight: 500; font-size: 24px; }
-  .head .note { margin: 0; max-width: 60ch; }
+  .head .note { margin: 0; max-width: 90ch; }
 </style>

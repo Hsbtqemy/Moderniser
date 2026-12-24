@@ -93,7 +93,7 @@
       await tick();
       if (!strict) table.querySelector('input')?.focus();
     }
-    else if (!strict) msg = '« ' + w + ' » absent du lexique : écrire ses formes à la main.';
+    else if (!strict) msg = '« ' + w + ' » absent du lexique : écrire ses formes à la main.';
   }
 
   function setKind(kind: GridKind) {
@@ -161,5 +161,4 @@
   .grid .mod.set:not(:hover, :focus) { border-color: transparent; background: transparent; }
   .foot { display: flex; align-items: center; gap: 12px; }
   .chk { display: flex; gap: 8px; align-items: center; margin-right: auto; font-size: 13px; color: var(--ink-2); }
-  .chk input { accent-color: var(--blue); }
 </style>

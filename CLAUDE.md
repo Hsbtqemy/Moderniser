@@ -27,6 +27,8 @@ Il fait partie d'un projet plus large d'édition numérique (index, lexique, bib
 ## Interface
 
 - Style « l'usuel, soigné ». Ne pas multiplier les cadres ni les cartes.
+- Polices EB Garamond et Inter, livrées avec le site (aucun appel extérieur). Couleurs : seulement les variables de `app.css`.
+- Nombres et accords par `fmt` et `count` (`src/app/format.ts`) : pas de « mot(s) ». Apostrophe courbe et espaces insécables dans les textes affichés.
 - **Pas de verbosité** : des textes courts, et une explication seulement là où elle sert.
 - **L'assistant repère, il n'explique pas** : ni histoire de la langue, ni justification. Seulement ce qui aide à décider : comptages, exemples du texte, mots abîmés.
 - Textes en français.
@@ -74,6 +76,8 @@ Fait :
 - **une règle par proposition** : une règle `sub` peut enchaîner plusieurs remplacements (`more`, chacun avec sa position et son entourage) ; exceptions et vérifications sont communes. L'éditeur les liste et montre celui qu'on choisit ;
 - **éditeur replié** : Lexique et Jonction sous « Autre type… », les vérifications dans un volet à part, ouvert si l'une échoue ;
 - **mots collés** (`splits.ts`) : « lautre » → « l'autre », « quil » → « qu'il », avec les jonctions dans la rubrique « Mots à lier ou à couper ». Deux listes, placées en tête : une sûre, une au cas par cas (« cest », « quelle », « lune »). Hors des cas évidents, rien n'est proposé si le texte écrit d'ordinaire l'apostrophe (`writesSolid`) ; « l'autre » est connu si « autre » l'est.
+
+- **passe de finition** (critères et détecteur d’[Impeccable](https://github.com/pbakaus/impeccable), hors du dépôt) : liste des règles groupée par profil, portée en menu, écrans étroits (volets rétrécis sous 1 180 px, empilés sous 900 px), Échap ferme Ouvrir et Exporter. Un mot du texte est un `<span role="button">`, pas un `<button>` : sinon la ligne se coupe après « l’ ».
 
 Suite prévue : à décider avec l'utilisateur.
 

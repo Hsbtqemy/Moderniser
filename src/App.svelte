@@ -15,6 +15,8 @@
 
   onMount(async () => {
     await a.restore();
+    // écran étroit : les volets passent au-dessus et au-dessous du texte, celui des règles commence replié
+    if (window.innerWidth < 900) a.leftOpen = false;
     ready = true;
   });
 
@@ -47,7 +49,8 @@
     else if (k === '/') {
       document.getElementById('atelier-q')?.focus();
     } else if (k === 'Escape') {
-      if (a.hov) a.hov = null;
+      if (a.side) a.side = null;
+      else if (a.hov) a.hov = null;
       else if (a.sel !== null) a.closeSel();
     } else if ((k === 'a' || k === 'A') && a.sel !== null) {
       const p = a.engine.propositions(a.sel)[0];
@@ -70,7 +73,7 @@
   <header class="top">
     <div class="brand">
       <span class="logo" aria-hidden="true"><Icon name="logo" size={18} /></span>
-      <nav aria-label="Fil d'Ariane" class="crumbs">
+      <nav aria-label="Fil d’Ariane" class="crumbs">
         <span class="muted">Atelier de modernisation</span>
         {#if a.engine}
           <Icon name="chevron" size={14} />
@@ -80,10 +83,10 @@
     </div>
     <div class="actions">
       {#if a.saveNote}<span class="save"><span class="dot"></span>{a.saveNote}</span>{/if}
-      <button type="button" class="btn-ghost" aria-pressed={a.side?.kind === 'open'} onclick={() => { a.side = a.side?.kind === 'open' ? null : { kind: 'open' }; a.rightOpen = true; }}>Ouvrir…</button>
+      <button type="button" class="btn" aria-pressed={a.side?.kind === 'open'} onclick={() => { a.side = a.side?.kind === 'open' ? null : { kind: 'open' }; a.rightOpen = true; }}>Ouvrir…</button>
       {#if a.engine}
         <button type="button" class="btn" aria-pressed={a.side?.kind === 'export'} onclick={() => { a.side = a.side?.kind === 'export' ? null : { kind: 'export' }; a.rightOpen = true; }}>Exporter…</button>
-        <button type="button" class="btn-primary" onclick={saveFile}>Enregistrer le projet</button>
+        <button type="button" class="btn-primary" title="Télécharge le projet dans un fichier (.moderniser.json)" onclick={saveFile}>Enregistrer le projet</button>
       {/if}
     </div>
   </header>
@@ -114,14 +117,17 @@
   .top { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .logo { flex: none; width: 32px; height: 32px; border-radius: 8px; background: var(--blue); color: #fff; display: flex; align-items: center; justify-content: center; }
-  .crumbs { display: flex; align-items: center; gap: 6px; font-size: 14px; min-width: 0; color: var(--faint); }
+  .crumbs { display: flex; align-items: center; gap: 6px; font-size: 14px; min-width: 0; color: var(--muted); }
   .muted { color: var(--muted); }
   h1 { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sub { font-weight: 400; color: var(--muted); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .save { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-right: 4px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: #2f8f5b; }
-  .notice { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 20px; background: var(--again-bg); color: var(--again); font-size: 13px; border-bottom: 1px solid #e3bc7a; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+  .notice { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 20px; background: var(--again-bg); color: var(--again); font-size: 13px; border-bottom: 1px solid var(--again-line); }
   .cols { flex: 1; min-height: 0; display: flex; align-items: stretch; }
+  @media (max-width: 899px) {
+    .cols { flex-direction: column; }
+  }
   .loading { margin: 48px auto; color: var(--muted); }
 </style>

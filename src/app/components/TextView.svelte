@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
+  import { fmt } from '../format';
   import { atelier as a } from '../state.svelte';
   import Block from './Block.svelte';
   import Icon from './Icon.svelte';
@@ -162,15 +163,15 @@
 <main class="main" bind:clientWidth={width}>
   <div class="bar">
     <div class="stats">
-      <button type="button" class="btn-ghost icon-btn" aria-pressed={a.leftOpen} aria-label="Volet des règles" title={a.leftOpen ? 'Replier le volet des règles' : 'Déplier le volet des règles'} onclick={() => (a.leftOpen = !a.leftOpen)}><Icon name="left" /></button>
-      {#if a.stats.modified}<span><strong>{a.stats.modified.toLocaleString('fr-FR')}</strong> mots modernisés</span>{/if}
-      {#if a.stats.manual}<span><strong>{a.stats.manual.toLocaleString('fr-FR')}</strong> corrections manuelles</span>{/if}
-      {#if !a.stats.modified && !a.stats.manual}<span>Aucun mot modernisé pour l'instant</span>{/if}
+      <button type="button" class="btn-ghost icon-btn" aria-expanded={a.leftOpen} aria-label="Volet des règles" title={a.leftOpen ? 'Replier le volet des règles' : 'Déplier le volet des règles'} onclick={() => (a.leftOpen = !a.leftOpen)}><Icon name="left" /></button>
+      {#if a.stats.modified}<span><strong>{fmt(a.stats.modified)}</strong> {a.stats.modified > 1 ? 'mots modernisés' : 'mot modernisé'}</span>{/if}
+      {#if a.stats.manual}<span><strong>{fmt(a.stats.manual)}</strong> {a.stats.manual > 1 ? 'corrections manuelles' : 'correction manuelle'}</span>{/if}
+      {#if !a.stats.modified && !a.stats.manual}<span>Aucun mot modernisé pour l’instant</span>{/if}
     </div>
     <div class="stats">
       {#if nProp}<label class="chk"><input type="checkbox" bind:checked={a.showProps} />Signaler les propositions</label>{/if}
       <button type="button" class="btn-ghost icon-btn" aria-pressed={legend} aria-label="Légende et raccourcis clavier" title="Légende et raccourcis clavier" onclick={() => (legend = !legend)}><Icon name="help" /></button>
-      <button type="button" class="btn-ghost icon-btn" aria-pressed={a.rightOpen} aria-label="Volet de travail" title={a.rightOpen ? 'Replier le volet de travail' : 'Déplier le volet de travail'} onclick={() => (a.rightOpen = !a.rightOpen)}><Icon name="right" /></button>
+      <button type="button" class="btn-ghost icon-btn" aria-expanded={a.rightOpen} aria-label="Volet de travail" title={a.rightOpen ? 'Replier le volet de travail' : 'Déplier le volet de travail'} onclick={() => (a.rightOpen = !a.rightOpen)}><Icon name="right" /></button>
     </div>
   </div>
   <div role="toolbar" aria-label="Navigation dans le texte" class="bar nav">
@@ -181,19 +182,19 @@
         <button type="button" class="btn-ghost icon-btn" disabled={!a.matches.length} aria-label="Résultat précédent" onclick={() => a.jump('match', -1)}><Icon name="up" /></button>
         <button type="button" class="btn-ghost icon-btn" disabled={!a.matches.length} aria-label="Résultat suivant" onclick={() => a.jump('match', 1)}><Icon name="down" /></button>
       {/if}
-      <span class="info" aria-live="polite">{a.q.trim().length >= 2 ? (a.matches.length ? (matchPos >= 0 ? matchPos + 1 + ' / ' : '') + a.matches.length.toLocaleString('fr-FR') : 'aucun résultat') : ''}</span>
+      <span class="info" aria-live="polite">{a.q.trim().length >= 2 ? (a.matches.length ? (matchPos >= 0 ? fmt(matchPos + 1) + ' / ' : '') + fmt(a.matches.length) : 'aucun résultat') : ''}</span>
     </div>
     {#if nProp}
       <div class="grp">
         <span>Propositions</span>
         <button type="button" class="btn-ghost icon-btn" aria-label="Proposition précédente (K)" title="Proposition précédente (K)" onclick={() => a.jump('prop', -1)}><Icon name="up" /></button>
-        <span class="info pos">{(propPos >= 0 ? propPos + 1 : '–') + ' / ' + nProp.toLocaleString('fr-FR')}</span>
+        <span class="info pos">{(propPos >= 0 ? fmt(propPos + 1) : '–') + ' / ' + fmt(nProp)}</span>
         <button type="button" class="btn-ghost icon-btn" aria-label="Proposition suivante (J)" title="Proposition suivante (J)" onclick={() => a.jump('prop', 1)}><Icon name="down" /></button>
       </div>
     {/if}
     {#if nDone || nAgain || a.onlyTodo}
       <div class="grp end">
-        <span><strong>{nDone.toLocaleString('fr-FR')} / {(a.doc?.blocks.length ?? 0).toLocaleString('fr-FR')}</strong> blocs relus</span>
+        <span><strong>{fmt(nDone)} / {fmt(a.doc?.blocks.length ?? 0)}</strong> blocs relus</span>
         {#if nAgain}<span class="warn">{nAgain} à revoir</span>{/if}
         <label class="chk"><input type="checkbox" bind:checked={a.onlyTodo} />Non relus seulement</label>
       </div>
@@ -206,7 +207,7 @@
 
   <div class="scroll" bind:this={scroller} bind:clientHeight={viewH} onscroll={onScroll}>
     {#if a.onlyTodo && !items.length}
-      <p class="done">Tous les blocs sont relus. Décochez « Non relus seulement » pour revoir le texte entier.</p>
+      <p class="done">Tous les blocs sont relus. Décochez « Non relus seulement » pour revoir le texte entier.</p>
     {/if}
     <div style={'height:' + offsets[range.start] + 'px'}></div>
     {#each visible as b (b)}
@@ -221,9 +222,9 @@
     <span><i class="sw manual"></i>correction manuelle</span>
     <span><i class="sw prop"></i>proposition disponible</span>
     <span><i class="sw pend"></i>en aperçu</span>
-    <span><i class="sw orig"></i>forme touchée dans l'original</span>
-    <span class="keys">Clavier : <kbd>J</kbd> / <kbd>K</kbd> proposition suivante / précédente · <kbd>A</kbd> appliquer ici · <kbd>1</kbd>–<kbd>9</kbd> choisir une variante · <kbd>R</kbd> bloc relu · <kbd>/</kbd> rechercher · <kbd>N</kbd> nouvelle règle · <kbd>Entrée</kbd> créer la règle, appliquer l'aperçu</span>
-    <span class="keys">Un bloc se marque relu avec le bouton « Relu ? » à côté de son numéro (visible au survol) ou la touche <kbd>R</kbd>.</span>
+    <span><i class="sw orig"></i>forme touchée dans l’original</span>
+    <span class="keys">Clavier : <kbd>J</kbd> / <kbd>K</kbd> proposition suivante / précédente · <kbd>A</kbd> appliquer ici · <kbd>1</kbd>–<kbd>9</kbd> choisir une variante · <kbd>R</kbd> bloc relu · <kbd>/</kbd> rechercher · <kbd>N</kbd> nouvelle règle · <kbd>Entrée</kbd> créer la règle, appliquer l’aperçu</span>
+    <span class="keys">Un bloc se marque relu avec le bouton « Relu ? » à côté de son numéro (visible au survol) ou la touche <kbd>R</kbd>.</span>
   </div>
   {/if}
 
@@ -231,7 +232,7 @@
 </main>
 
 <style>
-  .main { flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; background: #fff; }
+  .main { flex: 1 1 440px; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #fff; }
   .bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 6px 12px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
   .bar strong { font-weight: 600; color: var(--ink); }
   .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
@@ -242,7 +243,6 @@
   .info { font-size: 12px; color: var(--muted); }
   .pos { min-width: 56px; text-align: center; }
   .chk { display: flex; align-items: center; gap: 8px; min-height: 32px; color: var(--ink); cursor: pointer; }
-  .chk input { width: 16px; height: 16px; margin: 0; accent-color: var(--blue); }
   .cols-head { flex: none; display: grid; grid-template-columns: 1fr 1fr; font-size: 12px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
   .cols-head > div { display: flex; align-items: center; gap: 6px; padding: 8px 24px; }
   .cols-head > div:first-child { background: var(--paper-2); }
@@ -250,13 +250,13 @@
   .scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; }
   .scroll > div:not(:first-child):not(:last-child) { border-bottom: 1px solid var(--line-2); }
   .done { margin: 0; padding: 32px 24px; font-size: 14px; color: var(--muted); }
-  .legend { flex: none; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .legend { flex: none; display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
   .legend span { display: flex; align-items: center; gap: 6px; }
   .sw { display: inline-block; width: 18px; height: 10px; border-radius: 2px; }
   .sw.rule { background: var(--blue-bg); border-bottom: 2px solid var(--blue); }
   .sw.manual { background: var(--violet-bg); border-bottom: 2px solid var(--violet); }
   .sw.prop { border-bottom: 2px dotted var(--amber); }
   .sw.pend { background: var(--pend-bg); border-bottom: 2px dashed var(--pend); }
-  .sw.orig { border-bottom: 1px dotted #5b616b; }
-  .legend .keys { display: block; flex-basis: 100%; }
+  .sw.orig { border-bottom: 1px dotted var(--touched); }
+  .legend .keys { display: block; flex-basis: 100%; line-height: 1.9; }
 </style>

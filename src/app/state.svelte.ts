@@ -5,6 +5,7 @@
  * valeurs dérivées (compteurs, propositions, blocs affichés) sont recalculées.
  */
 
+import { count } from './format';
 import {
   ALL_RULES,
   compileRule,
@@ -672,7 +673,7 @@ export class Atelier {
     const moved = [...kept.keys()].filter((w) => e.form(w) !== kept.get(w));
     if (moved.length) {
       e.setManualMany(moved, (w) => kept.get(w)!, 'kept', 'Formes conservées : la table a changé');
-      this.notice = 'La table a changé : ' + moved.length + ' mot(s) déjà traité(s) gardent leur forme.';
+      this.notice = 'La table a changé : ' + count(moved.length, 'mot déjà traité garde sa', 'mots déjà traités gardent leur') + ' forme.';
     }
   }
 
@@ -1234,7 +1235,7 @@ export class Atelier {
     const e = this.engine;
     if (!e) return;
     const res = e.undo(opId);
-    this.notice = res.kept ? res.restored + ' mot(s) remis comme avant ; ' + res.kept + ' laissé(s) tels quels (décidés depuis).' : '';
+    this.notice = res.kept ? count(res.restored, 'mot remis', 'mots remis') + ' comme avant ; ' + count(res.kept, 'laissé tel quel (décidé depuis).', 'laissés tels quels (décidés depuis).') : '';
     this.touch();
   }
 

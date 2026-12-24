@@ -183,3 +183,5 @@ Les données gardent leurs propres licences :
 - le lexique fourni ([`public/lexique/LISEZMOI.txt`](public/lexique/LISEZMOI.txt)) : formes issues de Grammalecte (MPL 2.0), ordre des variantes tiré des fréquences de Lexique 3 (CC BY-SA 4.0) ;
 - les formes modernes de la grille de paradigme (même fichier) : tirées de Lexique 3 (CC BY-SA 4.0) ;
 - l'extrait de FreEM Norm et l'exemple de l'atelier qui en est tiré : CC BY 4.0 (voir « Données de test »).
+
+Polices : EB Garamond et Inter, sous licence SIL Open Font License 1.1 (paquets Fontsource).

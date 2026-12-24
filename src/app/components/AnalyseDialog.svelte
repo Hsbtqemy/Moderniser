@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { count, fmt } from '../format';
   import { atelier as a } from '../state.svelte';
   import { analyse, bestVersion, CATALOG, defaultSelection, findJoins, findSplits, joinRules, splitRules, newCache, pairText, rulesFor, STEPS, worthIt, worthShowing, type Analysis, type CatalogEntry, type JoinEx, type Selection, type SplitEx, type Step, toKeep } from '../../engine';
   import { contextParts } from '../../io';
@@ -106,7 +107,6 @@
   }
 
   // ------------------------------------------------------------ affichage
-  const fmt = (n: number) => n.toLocaleString('fr-FR');
   const ctx = (w: number) => contextParts(a.engine!, w, 5);
   const chip = (x: { from: string; to: string; n: number }) => x.from + ' → ' + x.to;
   const joinChip = (x: JoinEx) => pairText(x) + ' → ' + x.forms[0] + (x.n > 1 ? ' ×' + fmt(x.n) : '');
@@ -191,14 +191,14 @@
 
 <Modal title="Analyser le texte" onclose={() => (a.analyseOpen = false)}>
   {#snippet note()}
-      Rien n'est appliqué au texte.{#if nExisting}{' '}Le texte est analysé tel que vos {fmt(nExisting)} règles le laissent{done.size ? ', sans les ' + fmt(done.size) + ' mots corrigés à la main' : ''}.{/if}
+      Rien n’est appliqué au texte.{#if nExisting}{' '}Le texte est analysé tel que {nExisting > 1 ? 'vos ' + fmt(nExisting) + ' règles le laissent' : 'votre règle le laisse'}{done.size ? ', sans ' + (done.size > 1 ? 'les ' + fmt(done.size) + ' mots corrigés' : 'le mot corrigé') + ' à la main' : ''}.{/if}
   {/snippet}
 
   <div class="body">
     {#if a.lexiconStatus === 'erreur' || (a.lexiconStatus === 'pret' && !a.lexicon.size)}
-      <p class="note bad">Aucun lexique : l'analyse en a besoin. Rechargez la page, ou chargez-en un depuis Ouvrir… › Lexique.</p>
+      <p class="note bad">Aucun lexique : l’analyse en a besoin. Rechargez la page, ou chargez-en un depuis Ouvrir… › Lexique.</p>
     {:else if !lexReady}
-      <p class="note">Le lexique se charge : l'analyse commence dès qu'il est prêt.</p>
+      <p class="note">Le lexique se charge : l’analyse commence dès qu’il est prêt.</p>
     {:else if !an}
       <p class="note">Analyse du texte…</p>
     {:else}
@@ -208,7 +208,7 @@
         {#if s.id === 'car' && odd.length}
           <div class="odd">
             <span class="note">Sans proposition, à traiter par vos propres règles :</span>
-            <p class="forms">{#each odd.slice(0, 16) as c (c.c)}{const cx = $derived(ctx(c.w))}<span class="oc"><strong class="serif">{charName(c.c)}</strong> ×{fmt(c.n)} <span class="serif muted">dans « {cx.word} »</span></span>{/each}</p>
+            <p class="forms">{#each odd.slice(0, 16) as c (c.c)}{const cx = $derived(ctx(c.w))}<span class="oc"><strong class="serif">{charName(c.c)}</strong> ×{fmt(c.n)} <span class="serif muted">dans « {cx.word} »</span></span>{/each}</p>
           </div>
         {/if}
         {#each s.entries as entry (entry.id)}{@render proposal(an, entry)}{/each}
@@ -223,7 +223,7 @@
       {#if present.length}<p class="note present">Déjà dans vos règles : {present.map((e) => e.title).join(', ')}.</p>{/if}
       {#if remaining.length}
         <details class="rest">
-          <summary>Restera à traiter à la main · {fmt(remaining.length)} forme(s) inconnues du lexique{nCapital ? ', dont ' + fmt(nCapital) + ' avec majuscule (noms propres ?)' : ''}</summary>
+          <summary>Restera à traiter à la main · {count(remaining.length, 'forme inconnue', 'formes inconnues')} du lexique{nCapital ? ', dont ' + fmt(nCapital) + ' avec majuscule (noms propres ?)' : ''}</summary>
           <p class="forms serif">{remaining.filter((x) => !/^\p{Lu}/u.test(x.orig)).slice(0, 40).map((x) => x.from + (x.n > 1 ? ' ×' + x.n : '')).join(' · ')}</p>
         </details>
       {/if}
@@ -231,7 +231,7 @@
   </div>
 
   <footer class="foot">
-    <span class="note" title={NUMS}>{an ? '+ devenues reconnues · − abîmées · ' + fmt(an.words) + ' mots, ' + fmt(an.unknown) + ' formes inconnues' : ''}</span>
+    <span class="note" title={NUMS}>{an ? '+ devenues reconnues · − abîmées · ' + fmt(an.words) + ' mots, ' + count(an.unknown, 'forme inconnue', 'formes inconnues') : ''}</span>
     <div class="btns">
       <button type="button" class="btn-primary" disabled={!specs.length} onclick={create}>{specs.length > 1 ? 'Créer les ' + fmt(specs.length) + ' règles' : 'Créer la règle'}</button>
     </div>
@@ -245,23 +245,23 @@
   .sec + .entry { border-top: 0; }
   .sec + .odd { padding-top: 8px; }
   .entry { margin-left: 24px; padding: 10px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 3px; }
-  .erow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
+  .erow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; }
   .name { font-weight: 600; }
   .chk { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-  .chk input, .ver input { width: 16px; height: 16px; margin: 0; accent-color: var(--blue); }
   .chk.small { font-size: 13px; color: var(--ink-2); }
   .meta .chk { align-items: flex-start; }
-  .meta .chk input { margin-top: 2px; flex: none; }
+  .meta .chk input { margin-top: 4px; }
   .rule { font-size: 13px; color: var(--muted); }
   .nums { display: inline-flex; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
   .gain { color: var(--green); }
   .lossn { color: var(--again); }
-  .meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding-left: 24px; font-size: 13px; }
+  .meta { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 12px; padding-left: 24px; font-size: 13px; line-height: 24px; }
+  .meta .btn-link { min-height: 24px; line-height: 24px; }
   .meta .serif { font-size: 15px; }
   .small { font-size: 13px; }
   .present { margin-top: 12px; }
-  .versions { display: flex; flex-direction: column; gap: 2px; padding-left: 24px; }
-  .ver { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+  .versions { display: flex; flex-direction: column; padding-left: 24px; }
+  .ver { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 13px; cursor: pointer; }
   .ver .nums { margin-left: auto; }
   .entry > .forms { padding-left: 24px; margin: 0; }
   .forms { font-size: 16px; line-height: 1.5; margin: 2px 0; overflow-wrap: anywhere; }
@@ -272,7 +272,7 @@
   .oc strong { font-size: 18px; }
   .muted { color: var(--muted); }
   .rest { margin-top: 16px; }
-  .rest summary { cursor: pointer; font-size: 13px; color: var(--ink-2); }
+  .rest summary { min-height: 28px; line-height: 28px; font-size: 13px; color: var(--ink-2); }
   .foot { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--line); }
   .btns { display: flex; gap: 8px; }
 </style>

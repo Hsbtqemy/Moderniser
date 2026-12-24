@@ -180,7 +180,7 @@ describe('atelier', () => {
     a.establish([{ old: 'roy', forms: ['Roi'] }, { old: 'loy', forms: ['loi'] }]);
     a.openPreview(FORMS_RULE);
     expect(a.engine!.form(0)).toBe('roi');
-    expect(a.notice).toMatch(/1 mot\(s\) déjà traité/);
+    expect(a.notice).toMatch(/1 mot déjà traité garde/);
     expect(a.preview?.kind === 'rule' && a.preview.result.items.map((x) => x.after)).toEqual(['loi']);
     expect(a.engine!.ruleDefs.filter((r) => r.id === FORMS_RULE).length).toBe(1);
   });

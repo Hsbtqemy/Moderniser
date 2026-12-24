@@ -361,7 +361,7 @@ export function checkText(parsed: Parsed, fileName: string, format: string): Imp
     { k: 'Blocs de texte', v: String(nText) },
     { k: 'Mots', v: String(words) },
     { k: 'Notes', v: parsed.notes ? parsed.notes + ', rattachées à leur appel' : '0' },
-    { k: 'Italique', v: parsed.italic + ' passage(s)' },
+    { k: 'Italique', v: parsed.italic + (parsed.italic > 1 ? ' passages' : ' passage') },
     { k: 'Exposants', v: String(parsed.sup) },
   ];
   const warns: string[] = [];

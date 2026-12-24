@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { count, fmt } from '../format';
   import { atelier as a } from '../state.svelte';
   import { download } from '../storage';
   import { formKey, planFormsMerge, sortedForms, type FormsChoice, type FormsMergePlan, type GridDef } from '../../engine';
@@ -7,7 +8,6 @@
   import Modal from './Modal.svelte';
 
   const PAGE = 150;
-  const fmt = (n: number) => n.toLocaleString('fr-FR');
   let shown = $state(PAGE);
 
   // ------------------------------------------------------------ table
@@ -21,7 +21,7 @@
   });
   function addLine() {
     const e = parseFormLine(line);
-    err = e ? '' : 'Écrire « ancienne = moderne », ou « ancienne = moderne / variante ».';
+    err = e ? '' : 'Écrire « ancienne = moderne », ou « ancienne = moderne / variante ».';
     if (!e) return;
     a.establish([e], false);
     line = '';
@@ -82,7 +82,7 @@
   {#snippet note()}Vos équivalences validées, communes à tous vos textes. Gardées dans ce navigateur.{/snippet}
   <div class="body">
     {#if plan}
-      <p class="lead">{fmt(plan.added.length)} nouvelle(s), {fmt(plan.same)} déjà dans la table, {fmt(plan.conflicts.length)} en désaccord{ignored ? ', ' + fmt(ignored) + ' ligne(s) illisible(s) laissée(s) de côté' : ''}.</p>
+      <p class="lead">{count(plan.added.length, 'nouvelle')}, {fmt(plan.same)} déjà dans la table, {fmt(plan.conflicts.length)} en désaccord{ignored ? ', ' + count(ignored, 'ligne illisible laissée', 'lignes illisibles laissées') + ' de côté' : ''}.</p>
       {#each plan.conflicts.slice(0, shown) as c (c.old)}
         <div class="line">
           <span class="serif pair"><span class="muted">{c.old}</span> → <strong>{c.mine.join(' / ')}</strong><span class="muted small got">reçu :</span>{c.theirs.join(' / ')}</span>
@@ -151,7 +151,6 @@
   .pair { font-size: 16px; overflow-wrap: anywhere; }
   .line > .pair { flex: 1; min-width: 0; }
   .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
-  .chk input { accent-color: var(--blue); }
   .grid { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 480px; padding-bottom: 12px; }
   .muted { color: var(--muted); font-weight: 400; }
   .small { font-size: 12px; font-family: var(--sans); }
@@ -160,9 +159,7 @@
   .bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
   .bar > .field { flex: 0 1 240px; }
   .bar form { display: flex; gap: 8px; flex: 0 1 360px; }
-  .file { cursor: pointer; }
-  .file:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
   .segs { flex: none; }
-  .foot { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--line); min-height: 61px; }
-  .btns { display: flex; gap: 8px; }
+  .foot { flex: none; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 12px 24px; border-top: 1px solid var(--line); min-height: 61px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>
