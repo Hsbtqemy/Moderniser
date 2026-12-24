@@ -41,7 +41,6 @@
     }
     return [...by.values()].sort((x, y) => x.rank - y.rank || y.words.length - x.words.length);
   });
-  const perRank = $derived(RANKS.map((_, k) => rows.filter((r) => r.rank === k).length));
   let open = $state.raw(new Set<string>());
   const toggle = (k: string) => {
     const s = new Set(open);
@@ -56,6 +55,22 @@
     return words.every((w) => choices?.get(w) === c) ? c : undefined;
   };
   const kept = (r: Row, w: number) => !pv!.excluded.has(w) && (!r.each || !!choices?.has(w));
+  /** Par rubrique, lignes non affichées comprises. `can` : mots que l'on peut retenir (une variante à choisir ne compte qu'une fois choisie). */
+  const sections = $derived(
+    RANKS.map((_, k) => {
+      const s = { lines: 0, words: [] as number[], can: 0, kept: 0 };
+      for (const r of pv ? rows : []) {
+        if (r.rank !== k) continue;
+        s.lines++;
+        for (const w of r.words) {
+          s.words.push(w);
+          if (!r.each || choices?.has(w)) s.can++;
+          if (kept(r, w)) s.kept++;
+        }
+      }
+      return s;
+    }),
+  );
 
   const nSel = $derived.by(() => {
     void pv;
@@ -132,7 +147,10 @@
         {const nKept = $derived(r.words.filter((w) => kept(r, w)).length)}
         {const isOpen = $derived(open.has(r.key))}
         {#if i === 0 || rows[i - 1].rank !== r.rank}
-          {#if pv.kind === 'rule' && (r.rank < 3 || i > 0)}<h3 class="kicker sec">{RANKS[r.rank]} <span class="n">{perRank[r.rank].toLocaleString('fr-FR')}</span></h3>{/if}
+          {#if pv.kind === 'rule' && (r.rank < 3 || i > 0)}
+            {const s = $derived(sections[r.rank])}
+            <h3 class="sec"><label><input type="checkbox" checked={s.can > 0 && s.kept === s.can} indeterminate={s.kept > 0 && s.kept < s.can} disabled={!s.can} onchange={(e) => a.keepPreview(s.words, (e.target as HTMLInputElement).checked)} />{RANKS[r.rank]} <span class="n">{s.lines.toLocaleString('fr-FR')}</span></label></h3>
+          {/if}
         {/if}
         <div class="line">
           <input type="checkbox" checked={nKept === r.words.length} indeterminate={nKept > 0 && nKept < r.words.length} disabled={r.each && !r.words.some((w) => choices?.has(w))} onchange={(e) => a.keepPreview(r.words, (e.target as HTMLInputElement).checked)} aria-label={'Garder ' + r.before + ' → ' + r.forms.join(' / ')} />
@@ -173,7 +191,9 @@
   .label { font-size: 18px; }
   .tools { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .tbl { border-top: 1px solid var(--line); margin: 0 -16px; overflow-x: auto; }
-  .sec { margin: 0; padding: 12px 16px 4px; }
+  .sec { margin: 0; background: var(--seg); border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--ink); }
+  .sec label { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 16px; cursor: pointer; }
+  .sec input { flex: none; margin: 0; accent-color: var(--blue); }
   .n { font-family: var(--sans); font-size: 12px; font-weight: 400; color: var(--muted); }
   .line { display: flex; gap: 10px; padding: 4px 16px; border-bottom: 1px solid var(--line-2); }
   .line input { flex: none; align-self: flex-start; margin: 7px 0 0; accent-color: var(--blue); }
