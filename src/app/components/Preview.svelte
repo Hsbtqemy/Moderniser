@@ -42,6 +42,8 @@
     }
     return [...by.values()].sort((x, y) => x.rank - y.rank || y.words.length - x.words.length);
   });
+  // sous des titres de rubrique, les lignes sont en retrait
+  const titled = $derived(pv?.kind === 'rule' && rows.length > 0 && rows[0].rank < 3);
   let open = $state.raw(new Set<string>());
   const toggle = (k: string) => {
     const s = new Set(open);
@@ -142,7 +144,7 @@
       <button type="button" class="btn-link" onclick={() => a.setAllPreview(false)}>Tout décocher</button>
       {#if nDamageKept}<button type="button" class="btn-link" title="Sans ce changement, le mot serait reconnu au bout des règles ; avec, il ne l'est plus." onclick={() => a.excludeDamage()}>Décocher les {nDamageKept.toLocaleString('fr-FR')} qui abîment un mot</button>{/if}
     </div>
-    <div class="tbl">
+    <div class={["tbl", { titled }]}>
       {#each rows.slice(0, shownN) as r, i (r.key)}
         {const ch = $derived(chosen(r.words))}
         {const nKept = $derived(r.words.filter((w) => kept(r, w)).length)}
@@ -195,6 +197,7 @@
   .n { font-family: var(--sans); font-size: 12px; font-weight: 400; color: var(--muted); }
   .line { display: flex; gap: 8px; padding: 4px 16px; border-bottom: 1px solid var(--line-2); }
   .line input { flex: none; align-self: flex-start; width: 16px; height: 16px; margin: 5px 0 0; accent-color: var(--blue); }
+  .titled .line { padding-left: 40px; }
   .chg { flex: 1; min-width: 0; }
   .head { display: flex; width: 100%; justify-content: space-between; align-items: baseline; gap: 8px; min-height: 26px; padding: 0; border: 0; background: transparent; text-align: left; font-size: 16px; overflow-wrap: anywhere; }
   .occ { display: flex; gap: 8px; padding: 2px 0; }

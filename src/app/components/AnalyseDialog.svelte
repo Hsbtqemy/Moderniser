@@ -244,7 +244,7 @@
   .sec:first-child { margin-top: -16px; }
   .sec + .entry { border-top: 0; }
   .sec + .odd { padding-top: 8px; }
-  .entry { padding: 10px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 3px; }
+  .entry { margin-left: 24px; padding: 10px 0; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 3px; }
   .erow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; }
   .name { font-weight: 600; }
   .chk { display: flex; align-items: center; gap: 8px; cursor: pointer; }
@@ -267,7 +267,7 @@
   .forms { font-size: 16px; line-height: 1.5; margin: 2px 0; overflow-wrap: anywhere; }
   .entry > .forms:not(.small-forms):not(.wrap) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .small-forms { font-size: 14px; color: var(--ink-2); }
-  .odd { padding-bottom: 12px; }
+  .odd { margin-left: 24px; padding-bottom: 12px; }
   .oc { display: inline-block; margin-right: 16px; font-size: 13px; }
   .oc strong { font-size: 18px; }
   .muted { color: var(--muted); }
