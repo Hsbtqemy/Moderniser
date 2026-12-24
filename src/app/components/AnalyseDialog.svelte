@@ -196,7 +196,7 @@
 
   <div class="body">
     {#if a.lexiconStatus === 'erreur' || (a.lexiconStatus === 'pret' && !a.lexicon.size)}
-      <p class="note bad">Aucun lexique : l’analyse en a besoin. Rechargez la page, ou chargez-en un depuis Ouvrir… › Lexique.</p>
+      <p class="note bad">Aucun lexique : l’analyse en a besoin. Rechargez la page, ou chargez-en un par « Profil ou lexique… ».</p>
     {:else if !lexReady}
       <p class="note">Le lexique se charge : l’analyse commence dès qu’il est prêt.</p>
     {:else if !an}

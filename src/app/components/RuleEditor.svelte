@@ -266,7 +266,7 @@
     {:else}
       <p class="note">Accents d’après le lexique (premiere → première). Un mot qui existe n’est jamais touché.</p>
       {#if dup}<p class="note warn">Existe déjà : <button type="button" class="btn-link" onclick={() => openDup(dup.id)}>règle {dup.n}, « {dup.label} »</button></p>{/if}
-      <p class="note">{a.lexiconName ? 'Lexique : ' + a.lexiconName + ' (' + count(a.lexicon.size, 'forme') + ').' : 'Aucun lexique chargé : voir Ouvrir… › Lexique.'}</p>
+      <p class="note">{a.lexiconName ? 'Lexique : ' + a.lexiconName + ' (' + count(a.lexicon.size, 'forme') + ').' : 'Aucun lexique chargé : voir « Profil ou lexique… ».'}</p>
     {/if}
 
     {#if hasVariants && !(r.kind === 'list' && r.grid)}

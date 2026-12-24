@@ -79,6 +79,7 @@
         </div>
         <button type="button" class="btn-link analyse" onclick={() => a.openAnalyse()}>Analyser le texte…</button>
         <button type="button" class="btn-link analyse" onclick={() => a.openForms()}>Formes établies…</button>
+        <button type="button" class="btn-link analyse" onclick={() => a.openImport()}>Profil ou lexique…</button>
         {#if a.engine && nRules}
           <button type="button" class="btn-primary all" disabled={!nProps} aria-pressed={a.preview?.kind === 'rule' && a.preview.ruleId === ALL_RULES} onclick={() => a.openPreview(ALL_RULES)}>Vérifier les changements</button>
           <div class="rules">

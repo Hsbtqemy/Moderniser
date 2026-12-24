@@ -23,6 +23,7 @@
   ],
   "exclude": [
     "tests/app.test.ts",
-    "tests/forms.test.ts"
+    "tests/forms.test.ts",
+    "tests/projects.test.ts"
   ]
 }
