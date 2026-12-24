@@ -2,7 +2,7 @@
   import { atelier as a } from '../state.svelte';
   import { download } from '../storage';
   import { exportDocx, exportPendingTsv, exportPlainText, exportReport, exportTei, exportTeiPair, pendingRows, saveProfile, writeZip, type DocxMode } from '../../io';
-  import { FORMS_PROFILE } from '../../engine';
+  import Coherence from './Coherence.svelte';
   import Icon from './Icon.svelte';
 
   type Fmt = 'tei' | 'docx' | 'tsv' | 'report' | 'txt' | 'profil';
@@ -21,7 +21,7 @@
     { id: 'profil', label: 'Profil de règles', meta: 'pour réutiliser les règles sur un autre texte (.json)', scope: false },
   ];
 
-  const names = $derived(new Map(a.profils.map((p) => [p.id, p.nom])));
+  const names = $derived(new Map([['formes', a.profileName('formes')], ...a.profils.map((p) => [p.id, p.nom] as const)]));
   const scope = $derived(a.engineScope);
   const base = $derived(a.meta.file + (a.scope === 'all' ? '' : '-extrait'));
 
@@ -86,6 +86,7 @@
     <h2 class="h2">Exporter</h2>
     <button type="button" class="btn-ghost icon-btn" aria-label="Fermer" onclick={() => (a.side = null)}><Icon name="close" /></button>
   </div>
+  <Coherence />
   <fieldset>
     <legend class="sr-only">Format</legend>
     {#each FMTS as f (f.id)}
@@ -106,7 +107,7 @@
     </div>
   {:else if fmt === 'profil'}
     <div role="group" aria-label="Profil à exporter" class="segs">
-      {#each a.profils.filter((p) => p.id !== FORMS_PROFILE) as p (p.id)}
+      {#each a.profils as p (p.id)}
         <button type="button" class="seg" aria-pressed={profId === p.id} onclick={() => (profId = p.id)}>{p.nom}</button>
       {/each}
     </div>

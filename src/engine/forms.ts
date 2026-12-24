@@ -191,29 +191,6 @@ export function incoherences(forms: readonly TextForm[], table: FormsTable): Inc
   return out.sort((a, b) => total(b) - total(a) || a.old.localeCompare(b.old, 'fr'));
 }
 
-export interface Harvest {
-  old: string;
-  form: string;
-  n: number;
-  /** Premier mot concerné, pour montrer le contexte. */
-  w: number;
-  manual: boolean;
-  /** La forme moderne figure au lexique. */
-  known: boolean;
-}
-
-/** Équivalences du texte à ajouter à la table : une seule forme moderne, différente de l'ancienne, pas encore dans la table. */
-export function harvest(forms: readonly TextForm[], table: FormsTable, lex: Lexicon): Harvest[] {
-  const out: Harvest[] = [];
-  for (const t of forms) {
-    if (t.variants.length !== 1 || table.has(t.old)) continue;
-    const v = t.variants[0];
-    if (v.form === t.old || cleanForm(v.form) === null) continue;
-    out.push({ old: t.old, form: v.form, n: v.words.length, w: v.words[0], manual: v.manual > 0, known: lex.has(v.form) });
-  }
-  return out.sort((a, b) => +b.manual - +a.manual || b.n - a.n || a.old.localeCompare(b.old, 'fr'));
-}
-
 // ---------------------------------------------------------------- règle
 
 export const FORMS_PROFILE = 'formes';

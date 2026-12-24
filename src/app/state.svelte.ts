@@ -54,14 +54,11 @@ import { BUNDLED_LEXICON, fetchBundledLexicon } from './lexicon-data';
 import { EXAMPLE_PROFILE, sampleBlocks, SAMPLE_NAME } from './sample';
 
 export type ScopeSel = 'all' | `s${number}` | number;
-export type LeftTab = 'regles' | 'plan' | 'profils';
+export type LeftTab = 'regles' | 'plan';
 export type OpenTab = 'texte' | 'projet' | 'profil' | 'lexique';
 export type SidePanel = null | { kind: 'open'; tab?: OpenTab } | { kind: 'export' };
 
 export const TEXT_PROFILE: ProfileInfo = { id: 'texte', nom: 'Ce texte' };
-
-/** La table des formes établies sert ici comme un profil d'une seule règle. */
-const FORMS_INFO: ProfileInfo = { id: FORMS_PROFILE, nom: 'Formes établies' };
 
 export const CATS = ['Lettres ramistes et s long', 'Abréviations', 'Accents', 'Graphie', 'Morphologie', 'Segmentation', 'Ponctuation', 'Majuscules'];
 
@@ -387,6 +384,7 @@ export class Atelier {
 
   profileName(id: string | undefined): string {
     if (!id || id === 'texte') return 'Ce texte';
+    if (id === FORMS_PROFILE) return 'Formes établies';
     return this.profils.find((p) => p.id === id)?.nom ?? id;
   }
 
@@ -398,9 +396,10 @@ export class Atelier {
 
   newProject(blocs: SourceBlock[], meta: TextMeta, rules: RuleDef[] = [], profils: ProfileInfo[] = [TEXT_PROFILE]) {
     const doc = docFromSource(blocs);
-    // la règle tirée de la table est propre au texte précédent
-    rules = rules.filter((r) => r.prof !== FORMS_PROFILE);
-    profils = profils.filter((p) => p.id !== FORMS_PROFILE);
+    // ni la règle tirée de la table pour le texte précédent, ni les règles d'exemple
+    const gone = [FORMS_PROFILE, EXAMPLE_PROFILE.profil.id];
+    rules = rules.filter((r) => !gone.includes(r.prof ?? ''));
+    profils = profils.filter((p) => !gone.includes(p.id));
     this.reset();
     this.blocs = blocs;
     this.meta = meta;
@@ -408,6 +407,7 @@ export class Atelier {
     this.engine = new Engine(doc, rules, this.lexicon);
     this.cur = doc.blocks.findIndex((b) => b.role !== 'head');
     if (this.cur < 0) this.cur = 0;
+    this.syncForms();
     this.touch();
   }
 
@@ -415,7 +415,7 @@ export class Atelier {
   openSample() {
     const rules = this.engine ? this.engine.ruleDefs.map((r) => ({ ...r })) : [];
     this.newProject(sampleBlocks(), { title: SAMPLE_NAME, source: 'FreEM Norm, CC BY 4.0', file: 'textes-essai' }, rules, this.profils);
-    if (!this.profils.some((p) => p.id === EXAMPLE_PROFILE.profil.id)) this.adoptProfile(EXAMPLE_PROFILE, null);
+    this.adoptProfile(EXAMPLE_PROFILE, null);
   }
 
   /** Ouvre l'assistant d'analyse (pas pendant l'écriture d'une règle). */
@@ -455,7 +455,8 @@ export class Atelier {
     this.reset();
     this.blocs = l.blocs;
     this.meta = l.meta;
-    this.profils = l.profils.some((p) => p.id === 'texte') ? l.profils : [...l.profils, TEXT_PROFILE];
+    const profils = l.profils.filter((p) => p.id !== FORMS_PROFILE);
+    this.profils = profils.some((p) => p.id === 'texte') ? profils : [...profils, TEXT_PROFILE];
     this.engine = l.engine;
     const rel = l.relecture as { relus?: Array<[number, string]>; cur?: number } | undefined;
     this.reviewed = new Map(rel?.relus ?? []);
@@ -464,6 +465,7 @@ export class Atelier {
       const n = Number(/^t(\d+)$/.exec(r.id)?.[1] ?? 0);
       if (n >= this.seq) this.seq = n + 1;
     }
+    this.syncForms();
     this.touch(false);
     this.scrollTo(this.cur);
   }
@@ -592,8 +594,16 @@ export class Atelier {
   /** Remplace la table ; l'état précédent peut être repris. */
   private setForms(t: FormsTable) {
     this.formsPast = [...this.formsPast.slice(-49), this.forms];
+    this.replaceForms(t);
+  }
+
+  private replaceForms(t: FormsTable) {
+    const prev = this.forms;
     this.forms = t;
     this.saveForms();
+    if (!this.engine) return;
+    this.syncForms(prev);
+    this.touch();
   }
 
   private saveForms() {
@@ -607,8 +617,7 @@ export class Atelier {
     const prev = this.formsPast.at(-1);
     if (!prev) return;
     this.formsPast = this.formsPast.slice(0, -1);
-    this.forms = prev;
-    this.saveForms();
+    this.replaceForms(prev);
   }
 
   /** Ajoute des équivalences validées ; `here` : établies dans le texte ouvert, dont le titre est noté. */
@@ -637,36 +646,48 @@ export class Atelier {
   }
 
   /**
-   * Propose la table dans le texte ouvert : une liste de formes définitives, en tête des règles, dont
-   * l'aperçu s'ouvre. Si la table a changé depuis, les mots déjà traités gardent leur forme.
+   * Met la règle « Formes établies » du texte ouvert d'accord avec la table (`prev` : la table d'avant). Rien n'est
+   * appliqué : elle propose, comme les autres, et passe en tête. Les mots déjà traités gardent leur forme. Les lignes
+   * d'un projet venu d'un autre navigateur, inconnues de la table, restent.
    */
-  proposeForms() {
+  private syncForms(prev: FormsTable = this.forms) {
     const e = this.engine;
-    if (!e || !this.leaveEdit()) return;
-    const rule = formsRule(this.forms, e.doc);
+    if (!e) return;
     const cur = e.ruleDefs.find((r) => r.id === FORMS_RULE);
-    this.formsOpen = false;
-    let kept = 0;
-    if (cur && cur.list !== rule.list) {
-      const plan = planProfileUpdate(e, { format: 'moderniser/profil', version: 1, profil: FORMS_INFO, regles: [rule] });
-      applyProfileUpdate(e, plan);
-      kept = plan.frozen.length;
-      this.touch();
-    } else if (!cur && rule.list) {
-      e.setRules([rule, ...e.ruleDefs]);
-      this.profils = [FORMS_INFO, ...this.profils];
-      this.touch();
+    const rule = formsRule(this.forms, e.doc);
+    if (cur) {
+      const foreign = (cur.list ?? '').split('\n').filter((l) => {
+        const k = formKey(l.split('=')[0].trim());
+        return k && !prev.has(k) && !this.forms.has(k);
+      });
+      rule.list = [...foreign, ...rule.list!.split('\n')].filter(Boolean).sort().join('\n');
+      if (cur.off) rule.off = true;
     }
-    const n = rule.list ? e.candidates(FORMS_RULE, this.engineScope).items.length : 0;
-    this.leftTab = 'regles';
-    this.notice = [
-      n ? '' : rule.list ? 'Formes établies : rien à changer dans cette partie du texte.' : 'Aucune forme de la table dans ce texte.',
-      kept ? 'La table a changé : ' + kept + ' mot(s) déjà traité(s) gardent leur forme.' : '',
-    ].filter(Boolean).join(' ');
-    if (n) {
-      this.sel = null;
-      this.openPreview(FORMS_RULE);
+    if ((cur?.list ?? '') === rule.list) return;
+    const kept = new Map(e.wordsWithDecision(FORMS_RULE).filter((w) => !e.manual(w)).map((w) => [w, e.form(w)]));
+    const others = e.ruleDefs.filter((r) => r.id !== FORMS_RULE);
+    if (!cur) e.setRules([rule, ...others]);
+    else if (!rule.list && !kept.size) e.setRules(others);
+    else e.setRules(e.ruleDefs.map((r) => (r === cur ? rule : r)));
+    const moved = [...kept.keys()].filter((w) => e.form(w) !== kept.get(w));
+    if (moved.length) {
+      e.setManualMany(moved, (w) => kept.get(w)!, 'kept', 'Formes conservées : la table a changé');
+      this.notice = 'La table a changé : ' + moved.length + ' mot(s) déjà traité(s) gardent leur forme.';
     }
+  }
+
+  /** Règle « Formes établies » du texte ouvert, s'il contient des formes de la table. */
+  formsRuleHere = $derived.by(() => {
+    void this.rev;
+    return this.engine?.ruleDefs.find((r) => r.id === FORMS_RULE);
+  });
+
+  /** Propose, ou non, la table dans ce texte. */
+  useForms(on: boolean) {
+    const e = this.engine;
+    if (!e) return;
+    e.setRules(e.ruleDefs.map((r) => (r.id === FORMS_RULE ? { ...r, off: on ? undefined : true } : r)));
+    this.touch();
   }
 
   /** Forme que l'aperçu d'une correction donne à un mot. */
@@ -1057,6 +1078,7 @@ export class Atelier {
   openEdit(id: string | null, init?: Partial<RuleDef>) {
     const e = this.engine;
     if (!e) return;
+    if (id === FORMS_RULE) return this.openForms();
     if (!this.leaveEdit()) return;
     const saved = e.ruleDefs.map((r) => ({ ...r }));
     const base = new Map<number, string>();

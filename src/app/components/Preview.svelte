@@ -1,23 +1,13 @@
 <script lang="ts">
   import { atelier as a, type DeadEnd } from '../state.svelte';
   import { ALL_RULES } from '../../engine';
-  import { contextOf } from '../../io';
+  import { contextParts } from '../../io';
   import { EXAMPLE_PROFILE } from '../sample';
 
   const nRules = $derived.by(() => {
     void a.rev;
     return a.engine?.ruleDefs.length ?? 0;
   });
-  let err = $state('');
-  function loadExample() {
-    err = '';
-    try {
-      if (!a.profils.some((p) => p.id === EXAMPLE_PROFILE.profil.id)) a.adoptProfile(EXAMPLE_PROFILE, null);
-    } catch (x) {
-      err = (x as Error).message;
-    }
-  }
-
   const PAGE = 150;
   let shownN = $state(PAGE);
 
@@ -67,13 +57,6 @@
   };
   const kept = (r: Row, w: number) => !pv!.excluded.has(w) && (!r.each || !!choices?.has(w));
 
-  const ctx = (w: number, w2?: number) => {
-    const c = contextOf(a.engine!, w, 6, w2);
-    const i = c.indexOf('[');
-    const j = c.lastIndexOf(']');
-    return { left: c.slice(0, i), right: c.slice(j + 1) };
-  };
-
   const nSel = $derived.by(() => {
     void pv;
     return a.previewSelected();
@@ -104,7 +87,7 @@
 </script>
 
 {#snippet context(r: Row, w: number)}
-  {const c = $derived(ctx(w, r.w2 === undefined ? undefined : w + 1))}
+  {const c = $derived(contextParts(a.engine!, w, 6, r.w2 === undefined ? undefined : w + 1))}
   <button type="button" class="ctx" onclick={() => { a.select(w); a.scrollTo(a.doc!.wordBlock[w], w); }}><span class="muted small">{a.labels[a.doc!.wordBlock[w]]}</span> <span class="serif">…{c.left}<strong>{r.before}</strong>{c.right}…</span></button>
 {/snippet}
 
@@ -120,12 +103,11 @@
   {#if !pv && !nRules}
     <h2 class="h2">Premiers pas</h2>
     <ol class="steps">
-      <li><strong>Écrire des règles</strong> : laissez l'atelier <button type="button" class="btn-link" onclick={() => a.openAnalyse()}>analyser le texte</button> et proposer des règles chiffrées, ou écrivez-les vous-même (bouton <em>Nouvelle règle</em> à gauche, par exemple «&nbsp;ſ&nbsp;» remplacé par «&nbsp;s&nbsp;»). Pour essayer : <button type="button" class="btn-link" onclick={loadExample}>règles d'exemple</button>.</li>
+      <li><strong>Écrire des règles</strong> : laissez l'atelier <button type="button" class="btn-link" onclick={() => a.openAnalyse()}>analyser le texte</button> et proposer des règles chiffrées, ou écrivez-les vous-même (bouton <em>Nouvelle règle</em> à gauche, par exemple «&nbsp;ſ&nbsp;» remplacé par «&nbsp;s&nbsp;»).</li>
       <li><strong>Vérifier l'aperçu</strong> : chaque changement proposé s'affiche ici, avec son contexte. Décochez ceux qui ne conviennent pas.</li>
       <li><strong>Appliquer</strong> : seuls les changements cochés passent dans la version modernisée. Tout reste annulable.</li>
     </ol>
     <p class="note">Un mot se corrige aussi à la main : cliquez dessus dans la colonne de droite du texte.</p>
-    {#if err}<p class="note bad">{err}</p>{/if}
   {:else if !pv}
     {#if a.props.list.length}<button type="button" class="btn-primary self" onclick={() => a.openPreview(ALL_RULES)}>Vérifier les changements</button>{/if}
     <p class="note">Cliquez sur une règle pour ne voir que ses changements, ou sur un mot pour le corriger.</p>
