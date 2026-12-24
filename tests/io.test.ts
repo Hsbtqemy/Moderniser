@@ -15,6 +15,7 @@ import {
   exportReport,
   exportTei,
   exportTeiPair,
+  revisionPreview,
   loadProject,
   parseTei,
   pendingRows,
@@ -126,6 +127,18 @@ describe('export TEI', () => {
     expect(reg.slice(reg.indexOf('<text>'))).not.toContain('ſ');
   });
 
+  it('une version seule : l’en-tête n’annonce pas d’autre fichier, l’original ne cite pas de règles', async () => {
+    const { e, meta } = await descartes();
+    const orig = exportTei(e, meta, { mode: 'orig' });
+    expect(orig).toContain('eſtre');
+    expect(orig).not.toContain('fichier séparé');
+    expect(orig).not.toContain('<list>');
+    const reg = exportTei(e, meta, { mode: 'reg' });
+    expect(reg).not.toContain('fichier séparé');
+    expect(reg).toContain('<item xml:id="regle-s">');
+    expect(exportTeiPair(e, meta).orig).toContain('fichier séparé');
+  });
+
   it('correction manuelle marquée comme telle', async () => {
     const { e, meta } = await descartes();
     const w = e.doc.forms.indexOf('vray');
@@ -216,6 +229,20 @@ describe('autres exports', () => {
     expect(txt).toContain('LE bon sens');
     expect(txt).toContain('[1]');
     expect(txt).toMatch(/---\n\n1\. Voir la Dioptrique/);
+  });
+
+  it('texte brut de l’original, et aperçu des révisions', async () => {
+    const { e } = await descartes();
+    const orig = exportPlainText(e, 'all', 'orig');
+    expect(orig).toContain('eſtre');
+    expect(orig).toContain('[1]');
+    const { parts, cut } = revisionPreview(e);
+    expect(cut).toBe(false);
+    expect(parts).toContainEqual({ orig: 'eſtre', fin: 'être' });
+    const side = (k: 'orig' | 'fin') => parts.map((p) => ('fin' in p ? p[k] : p.text)).join('');
+    expect(orig.startsWith(side('orig'))).toBe(true);
+    expect(exportPlainText(e).startsWith(side('fin'))).toBe(true);
+    expect(revisionPreview(e, 'all', 20).cut).toBe(true);
   });
 });
 

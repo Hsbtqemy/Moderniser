@@ -1,11 +1,11 @@
 /**
  * Autres exports : mots en attente (tableau), rapport de modernisation,
- * texte brut modernisé.
+ * texte brut, aperçu des révisions.
  */
 
 import { tokenText, type Engine, type Scope } from '../engine';
 import type { TextMeta } from './import';
-import { blockLabels, blocksInScope } from './walk';
+import { blockLabels, blocksInScope, pieces } from './walk';
 
 /** Mot que les règles proposent de changer et que l'expert n'a pas encore tranché. */
 export interface PendingRow {
@@ -103,8 +103,8 @@ export function exportReport(engine: Engine, meta: TextMeta, opts: { profileName
   return lines.join('\n');
 }
 
-/** Texte modernisé brut : un bloc par paragraphe, notes à la fin. */
-export function exportPlainText(engine: Engine, scope: Scope = 'all'): string {
+/** Texte brut, modernisé ou d'origine : un bloc par paragraphe, notes à la fin. */
+export function exportPlainText(engine: Engine, scope: Scope = 'all', mode: 'reg' | 'orig' = 'reg'): string {
   const doc = engine.doc;
   const inScope = blocksInScope(doc, scope);
   const body: string[] = [];
@@ -112,9 +112,45 @@ export function exportPlainText(engine: Engine, scope: Scope = 'all'): string {
   doc.blocks.forEach((b, i) => {
     if (!inScope.has(i)) return;
     let calls = 0;
-    const text = engine.blockText(i).replace(/\uE000/g, () => '[' + (b.calls?.[calls++] ?? '') + ']');
+    const text = (mode === 'orig' ? b.text : engine.blockText(i)).replace(/\uE000/g, () => '[' + (b.calls?.[calls++] ?? '') + ']');
     if (b.role === 'note') notes.push(b.n + '. ' + text);
     else body.push(text);
   });
   return body.join('\n\n') + (notes.length ? '\n\n---\n\n' + notes.join('\n') : '') + '\n';
+}
+
+/** Passage de l'aperçu des révisions : inchangé, ou mot changé avec ses deux formes. */
+export type RevisionPart = { text: string } | { orig: string; fin: string };
+
+/** Début de la version à relire, tel que Word le montrera (sans les notes) : environ `max` caractères. */
+export function revisionPreview(engine: Engine, scope: Scope = 'all', max = 6000): { parts: RevisionPart[]; cut: boolean } {
+  const doc = engine.doc;
+  const inScope = blocksInScope(doc, scope);
+  const parts: RevisionPart[] = [];
+  let buf = '';
+  let n = 0;
+  const flush = () => {
+    if (buf) parts.push({ text: buf });
+    buf = '';
+  };
+  for (let i = 0; i < doc.blocks.length; i++) {
+    if (doc.blocks[i].role === 'note' || !inScope.has(i)) continue;
+    if (n) buf += '\n\n';
+    for (const p of pieces(engine, i)) {
+      if (n >= max) {
+        flush();
+        return { parts, cut: true };
+      }
+      if (p.kind === 'call') buf += '[' + p.n + ']';
+      else if (p.kind === 'sep') buf += p.text;
+      else if (p.fin === p.orig) buf += p.orig;
+      else {
+        flush();
+        parts.push({ orig: p.orig, fin: p.fin });
+      }
+      n += p.kind === 'call' ? 3 : p.kind === 'sep' ? p.text.length : p.orig.length;
+    }
+  }
+  flush();
+  return { parts, cut: false };
 }

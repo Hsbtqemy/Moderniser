@@ -78,6 +78,7 @@ Fait :
 - **mots collés** (`splits.ts`) : « lautre » → « l'autre », « quil » → « qu'il », avec les jonctions dans la rubrique « Mots à lier ou à couper ». Deux listes, placées en tête : une sûre, une au cas par cas (« cest », « quelle », « lune »). Hors des cas évidents, rien n'est proposé si le texte écrit d'ordinaire l'apostrophe (`writesSolid`) ; « l'autre » est connu si « autre » l'est.
 
 - **passe de finition** (critères et détecteur d’[Impeccable](https://github.com/pbakaus/impeccable), hors du dépôt) : liste des règles groupée par profil, portée en menu, écrans étroits (volets rétrécis sous 1 180 px, empilés sous 900 px), Échap ferme Ouvrir et Exporter. Un mot du texte est un `<span role="button">`, pas un `<button>` : sinon la ligne se coupe après « l’ ».
+- **Exporter par usage** : lire (Word), faire relire (Word en révisions), publier (TEI) en vue, le reste sous « Autres ». La version se choisit partout avec les mêmes mots (« Modernisé », « Original », « Les deux ») ; « Les deux » n’existe qu’en TEI, car en Word c’est « Faire relire ».
 
 Suite prévue : à décider avec l'utilisateur.
 

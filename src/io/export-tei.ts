@@ -6,6 +6,7 @@
  *   avec le type de décision et les règles appliquées (ana="#regle-…").
  * - Deux fichiers séparés : la transcription de l'original d'un côté, la
  *   version modernisée de l'autre, sans <choice>.
+ * - Une seule version, l'original ou la modernisée, sans <choice>.
  *
  * Les titres ouvrent des <div> imbriquées selon leur niveau ; les notes sont
  * placées à l'endroit de leur appel ; les vers consécutifs forment un <lg>.
@@ -24,6 +25,8 @@ export interface TeiOptions {
   mode?: TeiMode;
   /** Nom des profils, pour la liste des règles (id → nom). */
   profileNames?: ReadonlyMap<string, string>;
+  /** L'autre version est livrée à côté : l'en-tête le dit. */
+  pair?: boolean;
 }
 
 const rendOf = (f: Fmt) => [f.includes('i') ? 'italic' : '', f.includes('b') ? 'bold' : '', f.includes('s') ? 'sup' : ''].filter(Boolean).join(' ');
@@ -83,12 +86,14 @@ export function exportTei(engine: Engine, meta: TextMeta, opts: TeiOptions = {})
   const inScope = blocksInScope(doc, scope);
   const notes = noteBlocks(doc);
   const labels = blockLabels(doc);
-  const rules = engine.rules.filter((r) => !r.off);
+  // l'original livré seul ne doit rien aux règles
+  const listRules = mode !== 'orig' || !!opts.pair;
+  const rules = listRules ? engine.rules.filter((r) => !r.off) : [];
   const titleSuffix = mode === 'orig' ? ' — transcription de l’original' : mode === 'reg' ? ' — version modernisée' : '';
   const norm =
     mode === 'orig'
-      ? 'Graphie de l’original, sans modernisation. La version modernisée est fournie dans un fichier séparé, produit avec les règles suivantes, dans l’ordre d’application :'
-      : mode === 'reg'
+      ? 'Graphie de l’original, sans modernisation.' + (opts.pair ? ' La version modernisée est fournie dans un fichier séparé, produit avec les règles suivantes, dans l’ordre d’application :' : '')
+      : mode === 'reg' && opts.pair
         ? 'Graphie modernisée mot à mot, chaque changement validé par l’expert. La transcription de l’original est fournie dans un fichier séparé. Règles, dans l’ordre d’application :'
         : 'Graphie modernisée mot à mot, chaque changement validé par l’expert. Règles, dans l’ordre d’application :';
   const out = [
@@ -104,13 +109,14 @@ export function exportTei(engine: Engine, meta: TextMeta, opts: TeiOptions = {})
     '   <editorialDecl>',
     '    <normalization>',
     '     <p>' + norm + '</p>',
-    '     <list>',
   ];
+  if (listRules) out.push('     <list>');
   for (const r of rules) {
     const prof = r.def.prof ? opts.profileNames?.get(r.def.prof) ?? r.def.prof : '';
     out.push('      <item xml:id="regle-' + xmlId(r.id) + '">' + xe(r.label) + (prof ? ' (' + xe(prof) + ')' : '') + '</item>');
   }
-  out.push('     </list>', '    </normalization>', '   </editorialDecl>', '  </encodingDesc>', ' </teiHeader>', ' <text>', '  <body>');
+  if (listRules) out.push('     </list>');
+  out.push('    </normalization>', '   </editorialDecl>', '  </encodingDesc>', ' </teiHeader>', ' <text>', '  <body>');
 
   const open: number[] = []; // niveaux des <div> ouvertes
   const indent = () => '   ' + ' '.repeat(open.length);
@@ -149,6 +155,6 @@ export function exportTei(engine: Engine, meta: TextMeta, opts: TeiOptions = {})
 }
 
 /** Deux fichiers séparés : l'original et la version modernisée. */
-export function exportTeiPair(engine: Engine, meta: TextMeta, opts: Omit<TeiOptions, 'mode'> = {}): { orig: string; reg: string } {
-  return { orig: exportTei(engine, meta, { ...opts, mode: 'orig' }), reg: exportTei(engine, meta, { ...opts, mode: 'reg' }) };
+export function exportTeiPair(engine: Engine, meta: TextMeta, opts: Omit<TeiOptions, 'mode' | 'pair'> = {}): { orig: string; reg: string } {
+  return { orig: exportTei(engine, meta, { ...opts, mode: 'orig', pair: true }), reg: exportTei(engine, meta, { ...opts, mode: 'reg', pair: true }) };
 }
