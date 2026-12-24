@@ -43,6 +43,7 @@ Il fait partie d'un projet plus large d'édition numérique (index, lexique, bib
   - `analyse.ts` : l'assistant.
   - `lexicon.ts` : le lexique.
   - `joins.ts` : jonctions d'après le lexique (listes « sûres » et « à trancher »).
+  - `splits.ts` : mots collés par élision (« lautre »).
   - `forms.ts` : la table des formes établies, la cohérence, et la règle qu'on en tire.
 - Interface dans `src/app`, entrées et sorties dans `src/io` (import Word, ODT, TEI et texte ; export TEI, Word et texte).
 - Volumétrie : environ 443 000 mots (FreEM complet). Chaque opération doit rester sous une demi-seconde.
@@ -71,10 +72,10 @@ Fait :
 - **grille de paradigme** : saisie d'une liste par genre et nombre, cas sujet et cas régime en option ; formes modernes préremplies par Lexique 3, qui ne dit rien des cas : les formes anciennes sont proposées d'après le texte ou saisies par l'expert. Le moteur ne lit que la liste ;
 - **catalogue du moyen et de l'ancien français** dans l'assistant : abréviations (ꝑ, q̃, ⁊…), consonnes muettes (-ault, faict, doubte, ung), u/v et i/j après consonne, graphies (couraige, cueur, conme, biau, puet…). Pas de choix de période ni de profil de départ : une entrée ne se montre que si elle fait gagner des formes sans en abîmer bien plus (`worthShowing`) ; `ask` marque celles que le lexique juge mal (« deus → dus »), jamais cochées d'office. Les choix d'office sont jugés au bout de toutes les propositions (`spoiled`) : ce qui abîmerait un mot, ou un nom propre, devient une exception ; `FALSE_FRIENDS` (lexicon.ts) tient les faux amis du lexique (« mout » n'est pas « moût »). Mesuré sur FreEM (graphies attendues connues) et sur des textes médiévaux libres : OpenMedFr (CC BY-NC-SA, hors du dépôt), incunables et manuscrits Gallic(orpor)a (CC BY 4.0) ;
 - **une règle par proposition** : une règle `sub` peut enchaîner plusieurs remplacements (`more`, chacun avec sa position et son entourage) ; exceptions et vérifications sont communes. L'éditeur les liste et montre celui qu'on choisit ;
-- **éditeur replié** : Lexique et Jonction sous « Autre type… », les vérifications dans un volet à part, ouvert si l'une échoue.
+- **éditeur replié** : Lexique et Jonction sous « Autre type… », les vérifications dans un volet à part, ouvert si l'une échoue ;
+- **mots collés** (`splits.ts`) : « lautre » → « l'autre », « quil » → « qu'il », avec les jonctions dans la rubrique « Mots à lier ou à couper ». Deux listes, placées en tête : une sûre, une au cas par cas (« cest », « quelle », « lune »). Hors des cas évidents, rien n'est proposé si le texte écrit d'ordinaire l'apostrophe (`writesSolid`) ; « l'autre » est connu si « autre » l'est.
 
-Suite prévue, dans l'ordre :
-1. **Mots agglutinés** : « lautre », « quil », « cest » → « l'autre », « qu'il », « c'est » (très fréquents avant 1500 ; aucune règle ne sait couper un mot).
+Suite prévue : à décider avec l'utilisateur.
 
 Plus tard :
 - essai sur le vrai texte de l'utilisateur, fait par l'utilisateur ;
