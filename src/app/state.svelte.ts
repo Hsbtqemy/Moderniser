@@ -837,7 +837,7 @@ export class Atelier {
         let first = '';
         let ok = false;
         for (const f of forms) {
-          const t = fixed ? f : e.tailForm(pv.ruleId, f, orig, pending);
+          const t = fixed ? f : e.tailForm(pv.ruleId, f, orig, pending, it.before);
           if (isKnownWord(lex, t)) {
             ok = true;
             break;

@@ -30,10 +30,16 @@ export function fold(w: string): string {
 /** Caractère hors de l'usage moderne (ſ, õ, & …) : un mot qui en garde un n'est pas un mot moderne. */
 export const OLD_CHARS = /[^a-zàâäçéèêëîïôöùûüÿœæ'’-]/;
 
+/**
+ * Mots anciens que le lexique confond avec un mot moderne rare, à un accent près : « mout » (moult) n'est pas
+ * « moût », ni « cele » (celle) « cèle ». Ils ne sont pas reconnus, et la règle d'accents ne doit pas y toucher.
+ */
+export const FALSE_FRIENDS: ReadonlySet<string> = new Set('mout cele celes bele beles tele teles sai çou fame fames nes vet ves alé alés assés'.split(' '));
+
 /** Mot du lexique, tel quel ou à ses accents près (« devotion » : dévotion), casse et composition ignorées. */
 export function isKnownWord(lex: Lexicon, x: string): boolean {
   const k = x.normalize('NFC').toLowerCase();
-  return !OLD_CHARS.test(k) && (lex.has(k) || lex.variants(k).length > 0);
+  return !OLD_CHARS.test(k) && (lex.has(k) || (!FALSE_FRIENDS.has(k) && lex.variants(k).length > 0));
 }
 
 export class Lexicon {

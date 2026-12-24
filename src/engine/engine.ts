@@ -577,6 +577,8 @@ export class Engine {
     for (const e of this.earlier(idx)) {
       if (dec?.has(e.id)) continue;
       const first = this.compute(formId, dec, sig, new Map([[e.id, 0], [rule.id, 0]])).w;
+      // sans effet sur ce mot (exception, par exemple) : rien à appliquer d'abord
+      if (first === after) continue;
       const later = e.fn(after, orig, 0);
       if (first !== later) out.push(e);
     }
@@ -898,13 +900,17 @@ export class Engine {
   /**
    * Forme d'un mot au bout des règles, si toutes s'appliquaient (première variante) : celles placées
    * avant `ruleId` et pas encore appliquées à ce mot (`pending`), puis celles placées après.
-   * Pour savoir si un changement mène à un mot connu.
+   * Pour savoir si un changement mène à un mot connu. `before` : le mot avant ce changement ; une règle du
+   * dessus qui le laisse tel quel (exception) ne touche pas non plus à la forme changée.
    */
-  tailForm(ruleId: string, s: string, orig: string, pending: readonly string[] = []): string {
+  tailForm(ruleId: string, s: string, orig: string, pending: readonly string[] = [], before = s): string {
     const i = this.rules.findIndex((r) => r.id === ruleId);
     for (let j = 0; j < i; j++) {
       const c = this.rules[j];
-      if (!c.off && pending.includes(c.id)) s = c.fn(s, orig, 0);
+      if (c.off || !pending.includes(c.id)) continue;
+      const b = c.fn(before, orig, 0);
+      if (b !== before) s = c.fn(s, orig, 0);
+      before = b;
     }
     for (let j = i + 1; j < this.rules.length; j++) {
       const c = this.rules[j];

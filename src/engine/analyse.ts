@@ -20,7 +20,7 @@
 
 import type { Doc } from './text';
 import { compileRule, formsOf, samePart, subParts, type CompiledRule, type RuleDef } from './rules';
-import { OLD_CHARS, type Lexicon } from './lexicon';
+import { FALSE_FRIENDS, isKnownWord, OLD_CHARS, type Lexicon } from './lexicon';
 
 export type Step = 'car' | 'ramistes' | 'graphie' | 'accents' | 'jonctions';
 
@@ -285,6 +285,8 @@ export interface Analysis {
   finalForms: string[];
   /** Entrées déjà couvertes par une règle existante. */
   present: Set<string>;
+  /** Pour chaque entrée retenue : formes que son changement laisse inconnues au bout des propositions, à ne pas toucher. */
+  spoiled: Map<string, FormEx[]>;
 }
 
 export interface Selection {
@@ -349,8 +351,7 @@ function makeBase(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], preKey: 
     const k = x.normalize('NFC').toLowerCase();
     let v = memo.get(k);
     if (v === undefined) {
-      // un mot qui garde un caractère ancien (ſ, õ…) n'est jamais reconnu, même si sa clé sans accents l'est
-      v = OLD.test(k) ? false : lex.has(k) || lex.variants(k).length > 0;
+      v = isKnownWord(lex, k);
       memo.set(k, v);
     }
     if (k !== x) memo.set(x, v);
@@ -434,6 +435,7 @@ export function analyse(
     return s;
   };
 
+  const taken: Taken[] = [];
   let key = '';
   catalog.forEach((entry, idx) => {
     let ev: Eval[];
@@ -469,7 +471,7 @@ export function analyse(
           const x = { orig: doc.forms[f], from: s, to: out, n: count[f], w: firstW[f] };
           // une perte : un mot déjà moderne, tel quel, que la règle changerait (« esté », à moderniser, n'en est pas une),
           // ou un mot moderne à ses accents près que la règle rendrait méconnaissable (predictions → preditions)
-          if (entry.step !== 'accents' && (exact(s) || (known(s) && !known(out)))) {
+          if (entry.step === 'accents' ? FALSE_FRIENDS.has(lower(s)) : exact(s) || (known(s) && !known(out))) {
             e.losses.push(x);
             e.lossN += count[f];
           } else if (known(out)) {
@@ -509,13 +511,15 @@ export function analyse(
     const exc = sel.exc.get(entry.id) ?? new Set<string>();
     key += '|' + entry.id + ':' + (vi ?? '-') + ':' + [...exc].sort().join(',');
     if (vi !== undefined && entry.step !== 'accents') {
+      const comp = entry.versions[vi].rules.map((sp, k) => compileRule({ ...sp, id: entry.id + k }, lex));
+      const t: Taken = { entry, exc, before: cur, after: cur, run: (s, orig) => step(comp, s, orig) };
+      taken.push(t);
       // état suivant : réutilisé tel quel si la réponse n'a pas changé
       const nextKey = key;
       if (cache.keys[idx + 1] === nextKey && cache.curs[idx + 1]) {
         cur = cache.curs[idx + 1];
         low = null;
       } else {
-        const comp = entry.versions[vi].rules.map((sp, k) => compileRule({ ...sp, id: entry.id + k }, lex));
         const froms = entry.versions[vi].rules.map((sp) => (sp.kind === 'sub' ? lower(sp.from!) : ''));
         const lw = (low ??= cur.map(lower));
         const next = cur.slice();
@@ -528,6 +532,7 @@ export function analyse(
         cur = next;
         low = nextLow;
       }
+      t.after = cur;
     }
   });
 
@@ -542,7 +547,60 @@ export function analyse(
   const finalForms = doc.forms.slice();
   ids.forEach((f, i) => (finalForms[f] = cur[i]));
 
-  return { finalForms, forms: ids.length, words: doc.wordForm.length, manual: done?.size ?? 0, unknown: cache.base.unknown, chars: cache.base.chars, evals, remaining, present };
+  const spoiled = findSpoiled(cache.base, taken);
+
+  return { finalForms, spoiled, forms: ids.length, words: doc.wordForm.length, manual: done?.size ?? 0, unknown: cache.base.unknown, chars: cache.base.chars, evals, remaining, present };
+}
+
+/** Proposition retenue : état du texte avant elle, et ce qu'elle fait d'une forme. */
+interface Taken {
+  entry: CatalogEntry;
+  exc: ReadonlySet<string>;
+  before: string[];
+  after: string[];
+  run: (s: string, orig: string) => string;
+}
+
+/**
+ * Formes qu'une proposition change à tort, vu au bout de toutes les propositions retenues :
+ * - sans ce changement, le mot serait reconnu (« estoient » : « etoient » puis « étaient », et non « etojent ») ;
+ * - un nom propre probable (jamais en minuscules dans le texte) qu'une graphie change sans mener à un mot connu (Descartes).
+ */
+function findSpoiled(base: Base, taken: readonly Taken[]): Map<string, FormEx[]> {
+  const { doc, ids, count, firstW, known } = base;
+  const out = new Map<string, FormEx[]>();
+  const lowerForms = new Set(ids.map((f) => doc.forms[f]).filter((x) => x === x.toLowerCase()).map(lower));
+  const name = (orig: string) => /^\p{Lu}[^\p{Lu}]+$/u.test(orig) && !lowerForms.has(lower(orig));
+  const tail = (s: string, orig: string, from: number) => {
+    for (let j = from; j < taken.length; j++) if (!taken[j].exc.has(s.toLowerCase())) s = taken[j].run(s, orig);
+    return s;
+  };
+  const last = taken.at(-1)?.after ?? [];
+  taken.forEach((t, j) => {
+    // les caractères anciens n'ont pas d'exception : ils sont toujours à remplacer
+    if (t.entry.step === 'car') return;
+    const xs: FormEx[] = [];
+    ids.forEach((f, i) => {
+      const orig = doc.forms[f];
+      const from = t.before[i];
+      // inchangée, sans être une exception : rien à juger
+      if (t.after[i] === from && !t.exc.has(from.toLowerCase())) return;
+      // changée, et reconnue au bout
+      if (t.after[i] !== from && known(last[i])) return;
+      const to = t.run(from, orig);
+      if (to === from || known(tail(to, orig, j + 1))) return;
+      if (known(tail(from, orig, j + 1)) || (t.entry.step === 'graphie' && name(orig))) xs.push({ orig, from, to, n: count[f], w: firstW[f] });
+    });
+    if (xs.length) out.set(t.entry.id, xs.sort((a, b) => b.n - a.n));
+  });
+  return out;
+}
+
+/** Formes que la proposition abîmerait, sur le coup ou au bout des autres : ses exceptions. */
+export function toKeep(an: Analysis, id: string, vi: number): FormEx[] {
+  const losses = an.evals.get(id)?.[vi]?.losses ?? [];
+  const seen = new Set(losses.map((x) => x.from));
+  return [...losses, ...(an.spoiled.get(id) ?? []).filter((x) => !seen.has(x.from))].sort((a, b) => b.n - a.n);
 }
 
 /**
@@ -567,6 +625,20 @@ export function bestVersion(evs: Eval[]): number {
   return best;
 }
 
+/** Met en exception ce que les propositions retenues abîmeraient au bout ; faux si rien n'est à ajouter. */
+function protect(an: Analysis, sel: Selection): boolean {
+  let more = false;
+  for (const [id, xs] of an.spoiled) {
+    const exc = new Set(sel.exc.get(id));
+    const n = exc.size;
+    for (const x of xs) exc.add(x.from.toLowerCase());
+    if (exc.size === n) continue;
+    sel.exc.set(id, exc);
+    more = true;
+  }
+  return more;
+}
+
 /** Réponses par défaut, en une passe : chaque entrée est mesurée après celles déjà retenues. */
 export function defaultSelection(
   doc: Doc,
@@ -583,6 +655,8 @@ export function defaultSelection(
     sel.chosen.set(entry.id, vi);
     if (evs[vi].losses.length) sel.exc.set(entry.id, new Set(evs[vi].losses.map((x) => x.from.toLowerCase())));
   });
+  // une exception change la suite : on recommence jusqu'à ce que rien ne soit plus abîmé
+  for (let i = 0; i < 4; i++) if (!protect(analyse(doc, lex, existing, sel, catalog, cache, done), sel)) break;
   return sel;
 }
 

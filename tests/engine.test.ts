@@ -32,6 +32,19 @@ describe('dépendances entre règles', () => {
   });
 });
 
+describe('exceptions et règles du dessus', () => {
+  const rules: RuleDef[] = [
+    { id: 'es', kind: 'sub', from: 'es', to: 'e', after: 'c', exc: ['espece'] },
+    { id: 'acc', kind: 'list', list: 'espece = espèce', final: false },
+  ];
+  it('un mot en exception ne dépend pas de la règle, et elle ne l’abîme pas au bout', () => {
+    const e = new Engine(buildDoc([{ role: 'p', text: 'espece' }]), rules);
+    const it = e.candidates('acc').items[0];
+    expect(it).toMatchObject({ after: 'espèce', deps: [] });
+    expect(e.tailForm('acc', 'espèce', 'espece', ['es'], 'espece')).toBe('espèce');
+  });
+});
+
 describe('listes de formes définitives', () => {
   it('une règle placée plus bas ne touche pas une forme fixée par la liste', () => {
     const doc = descartesDoc();
