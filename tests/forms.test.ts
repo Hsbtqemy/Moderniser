@@ -177,7 +177,7 @@ describe('atelier', () => {
     a.establish([{ old: 'a', forms: ['à', 'a'] }]);
     a.proposeForms();
     expect(a.previewSelected()).toBe(0);
-    a.choosePreview(1, 0);
+    a.choosePreview([1], 0);
     a.applyPreview();
     expect([a.engine!.form(0), a.engine!.form(1)]).toEqual(['a', 'à']);
   });
@@ -206,7 +206,7 @@ describe('atelier', () => {
     expect(a.preview?.kind === 'manual' && a.preview.words).toEqual([0, 1]);
     expect(a.pending.get(0)?.after).toBe('Connaissance');
     expect(a.engine!.form(0)).toBe('Connoissance');
-    a.togglePreviewItem(1);
+    a.keepPreview([1], false);
     a.applyPreview();
     expect([0, 1, 2].map((w) => a.engine!.form(w))).toEqual(['Connaissance', 'connoissance', 'connaissance']);
     a.undo(last(a).id);

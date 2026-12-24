@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { atelier as a } from '../state.svelte';
+  import { atelier as a, type DeadEnd } from '../state.svelte';
+  import { ALL_RULES } from '../../engine';
   import { contextOf } from '../../io';
   import { EXAMPLE_PROFILE } from '../sample';
 
@@ -26,14 +27,45 @@
     shownN = PAGE;
   });
 
-  type Row = { w: number; w2?: number; before: string; forms: string[]; each: boolean; deps: string[]; depForm: string };
+  // une ligne par changement ; ses occurrences se déplient
+  type Row = { key: string; words: number[]; w2?: number; before: string; forms: string[]; each: boolean; deps: string[]; depForm: string; rank: number; dead?: DeadEnd };
+  const RANKS = ['Abîment un mot connu', 'À choisir', 'Inconnus du lexique', 'Autres changements'];
+  const dead = $derived.by(() => {
+    void pv;
+    return a.deadEnds();
+  });
   const rows = $derived.by((): Row[] => {
     const p = pv;
     const e = a.engine;
     if (!p || !e) return [];
-    if (p.kind === 'rule') return p.result.items;
-    return p.words.map((w) => ({ w, before: e.form(w), forms: [a.manualText(p, w)], each: false, deps: [], depForm: '' }));
+    const by = new Map<string, Row>();
+    const items = p.kind === 'rule' ? p.result.items : p.words.map((w) => ({ w, w2: undefined, before: e.form(w), forms: [a.manualText(p, w)], each: false, deps: [] as string[], depForm: '' }));
+    for (const it of items) {
+      const key = [it.before, it.forms.join('\u0002'), it.depForm, it.w2 !== undefined].join('\u0001');
+      const x = by.get(key);
+      if (x) x.words.push(it.w);
+      else {
+        const d = dead.get(it.w);
+        by.set(key, { ...it, key, words: [it.w], rank: it.each ? 1 : d ? (d.damage ? 0 : 2) : 3, dead: d });
+      }
+    }
+    return [...by.values()].sort((x, y) => x.rank - y.rank || y.words.length - x.words.length);
   });
+  const perRank = $derived(RANKS.map((_, k) => rows.filter((r) => r.rank === k).length));
+  let open = $state.raw(new Set<string>());
+  const toggle = (k: string) => {
+    const s = new Set(open);
+    if (!s.delete(k)) s.add(k);
+    open = s;
+  };
+  let wordsShown = $state(30);
+  const choices = $derived(pv?.kind === 'rule' ? pv.choices : null);
+  /** Variante retenue pour tous ces mots ; undefined si rien n'est choisi ou si elles diffèrent. */
+  const chosen = (words: number[]) => {
+    const c = choices?.get(words[0]);
+    return words.every((w) => choices?.get(w) === c) ? c : undefined;
+  };
+  const kept = (r: Row, w: number) => !pv!.excluded.has(w) && (!r.each || !!choices?.has(w));
 
   const ctx = (w: number, w2?: number) => {
     const c = contextOf(a.engine!, w, 6, w2);
@@ -47,20 +79,10 @@
     return a.previewSelected();
   });
 
+  const total = $derived(rows.reduce((n, r) => n + r.words.length, 0));
   const res = $derived(pv?.kind === 'rule' ? pv.result : null);
   const nTodo = $derived(pv?.kind === 'rule' ? pv.result.items.filter((it) => it.each && !pv.choices.has(it.w) && !pv.excluded.has(it.w)).length : 0);
-  const depsAll = $derived.by(() => {
-    const s = new Set<string>();
-    for (const r of rows) for (const d of r.deps) s.add(d);
-    return [...s];
-  });
-  // règle suivante qui a des propositions (pour « Passer »)
-  const next = $derived.by(() => {
-    void a.rev;
-    if (pv?.kind !== 'rule') return '';
-    const id = a.nextRule(pv.ruleId);
-    return id ? (a.engine?.rule(id)?.label ?? '') : '';
-  });
+  const depsAll = $derived([...new Set(rows.flatMap((r) => r.deps))]);
 
   // à l'ouverture d'un aperçu, le bouton Appliquer prend la main : Entrée applique
   const focusKey = $derived(pv ? (pv.kind === 'rule' ? 'r' + pv.ruleId : 'm' + pv.text) : '');
@@ -74,31 +96,25 @@
     else a.applyPreview();
   }
 
-  // changements qui ne mènent à aucun mot du lexique, au bout des règles placées après
-  const dead = $derived.by(() => {
-    void pv;
-    return a.deadEnds();
-  });
   const nDamageKept = $derived.by(() => {
-    if (pv?.kind !== 'rule') return 0;
     let n = 0;
-    for (const [w, d] of dead) if (d.damage && !pv.excluded.has(w)) n++;
+    for (const [w, d] of dead) if (d.damage && !pv?.excluded.has(w)) n++;
     return n;
   });
-  // les changements sans mot connu au bout, en tête de liste pour les revoir
-  let deadFirst = $state(false);
-  $effect(() => {
-    void pv?.label;
-    deadFirst = false;
-  });
-  const shownRows = $derived.by(() => {
-    if (!deadFirst || !dead.size) return rows;
-    const rank = (w: number) => (dead.get(w)?.damage ? 0 : dead.has(w) ? 1 : 2);
-    return [...rows].sort((x, y) => rank(x.w) - rank(y.w));
-  });
-
-  const chosen = (w: number) => (pv?.kind === 'rule' ? pv.choices.get(w) : undefined);
 </script>
+
+{#snippet context(r: Row, w: number)}
+  {const c = $derived(ctx(w, r.w2 === undefined ? undefined : w + 1))}
+  <button type="button" class="ctx" onclick={() => { a.select(w); a.scrollTo(a.doc!.wordBlock[w], w); }}><span class="muted small">{a.labels[a.doc!.wordBlock[w]]}</span> <span class="serif">…{c.left}<strong>{r.before}</strong>{c.right}…</span></button>
+{/snippet}
+
+{#snippet variants(r: Row, words: number[], ch: number | undefined)}
+  <div class="vars">
+    {#each r.forms as f, vi (vi)}
+      <button type="button" class="vv serif" aria-pressed={(ch ?? (r.each ? -1 : 0)) === vi} onclick={() => a.choosePreview(words, vi)}>{f}</button>
+    {/each}
+  </div>
+{/snippet}
 
 <div class="pv" data-preview>
   {#if !pv && !nRules}
@@ -111,11 +127,12 @@
     <p class="note">Un mot se corrige aussi à la main : cliquez dessus dans la colonne de droite du texte.</p>
     {#if err}<p class="note bad">{err}</p>{/if}
   {:else if !pv}
-    <p class="note">Cliquez sur une règle pour voir ses changements, ou sur un mot pour le corriger.</p>
+    {#if a.props.list.length}<button type="button" class="btn-primary self" onclick={() => a.openPreview(ALL_RULES)}>Vérifier les changements</button>{/if}
+    <p class="note">Cliquez sur une règle pour ne voir que ses changements, ou sur un mot pour le corriger.</p>
     <p class="note">Ce qui reste à moderniser : <button type="button" class="btn-link" onclick={() => a.openAnalyse()}>analyser le texte</button>.</p>
   {:else}
     <div class="label serif">{pv.label}</div>
-    <div class="note">{pv.kind === 'rule' ? a.scopeName(pv.scope) : pv.unify ? 'Occurrences à unifier' : 'Autres occurrences'} · {nSel.toLocaleString('fr-FR')} retenu{nSel > 1 ? 's' : ''} sur {rows.length.toLocaleString('fr-FR')}</div>
+    <div class="note">{pv.kind === 'rule' ? a.scopeName(pv.scope) : pv.unify ? 'Occurrences à unifier' : 'Autres occurrences'} · {nSel.toLocaleString('fr-FR')} retenu{nSel > 1 ? 's' : ''} sur {total.toLocaleString('fr-FR')}</div>
     {#if depsAll.length}<div class="note warn">À appliquer d'abord, le résultat en dépend : {depsAll.join(', ')}.</div>{/if}
     {#if res?.waiting}<div class="note">+ {res.waiting.toLocaleString('fr-FR')} mot(s) après les règles du dessus.</div>{/if}
     {#if res?.fixed}<div class="note">{res.fixed.toLocaleString('fr-FR')} mot(s) fixé(s) par une liste plus haut : non touchés.</div>{/if}
@@ -126,48 +143,44 @@
       <button type="button" class="btn-link" onclick={() => a.setAllPreview(true)}>Tout cocher</button>
       <button type="button" class="btn-link" onclick={() => a.setAllPreview(false)}>Tout décocher</button>
       {#if nDamageKept}<button type="button" class="btn-link" title="Sans ce changement, le mot serait reconnu au bout des règles ; avec, il ne l'est plus." onclick={() => a.excludeDamage()}>Décocher les {nDamageKept.toLocaleString('fr-FR')} qui abîment un mot</button>{/if}
-      {#if dead.size}<button type="button" class="btn-link" aria-pressed={deadFirst} title="Changements qui, au bout des règles (accents compris), ne donnent aucun mot du lexique : souvent une règle qui manque, parfois un changement à refuser. Les mots à majuscule ne sont pas jugés." onclick={() => (deadFirst = !deadFirst)}>{deadFirst ? 'Ordre du texte' : 'Inconnus au bout d’abord (' + dead.size.toLocaleString('fr-FR') + ')'}</button>{/if}
     </div>
     <div class="tbl">
-      <table class="t">
-        <thead><tr><th scope="col">Garder</th><th scope="col">Changement et contexte</th></tr></thead>
-        <tbody>
-          {#each shownRows.slice(0, shownN) as it (it.w)}
-            {const c = $derived(ctx(it.w, it.w2))}
-            {const ch = $derived(chosen(it.w))}
-            {const needs = $derived(it.each && ch === undefined)}
-            <tr>
-              <td>
-                <input type="checkbox" checked={!pv.excluded.has(it.w) && !needs} disabled={needs} onchange={() => a.togglePreviewItem(it.w)} aria-label={'Garder ' + it.before + ' → ' + it.forms.join(' / ')} />
-              </td>
-              <td class="chg">
-                <div class="serif"><span class="muted">{it.before}</span> → <strong>{it.each ? (ch !== undefined ? it.forms[ch] : '?') : it.forms[0]}</strong></div>
-                {#if it.forms.length > 1}
-                  <div class="vars">
-                    {#each it.forms as f, vi (vi)}
-                      <button type="button" class="vv serif" aria-pressed={(ch ?? (it.each ? -1 : 0)) === vi} onclick={() => a.choosePreview(it.w, vi)}>{f}</button>
-                    {/each}
-                  </div>
-                {/if}
-                {#if it.deps.length}<div class="small warn">après {it.deps.join(', ')} : {it.depForm}</div>{/if}
-                {const d = $derived(dead.get(it.w))}
-                {#if d?.damage}<div class="small warn">abîme un mot connu : au bout, <span class="serif">{d.end}</span></div>{:else if d}<div class="small muted">au bout : <span class="serif">{d.end}</span>, inconnu</div>{/if}
-                <button type="button" class="ctx" onclick={() => { a.select(it.w); a.scrollTo(a.doc!.wordBlock[it.w], it.w); }}><span class="muted small">{a.labels[a.doc!.wordBlock[it.w]]}</span> <span class="serif">…{c.left}<strong>{it.before}</strong>{c.right}…</span></button>
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
+      {#each rows.slice(0, shownN) as r, i (r.key)}
+        {const ch = $derived(chosen(r.words))}
+        {const nKept = $derived(r.words.filter((w) => kept(r, w)).length)}
+        {const isOpen = $derived(open.has(r.key))}
+        {#if i === 0 || rows[i - 1].rank !== r.rank}
+          {#if pv.kind === 'rule' && (r.rank < 3 || i > 0)}<h3 class="kicker sec">{RANKS[r.rank]} <span class="n">{perRank[r.rank].toLocaleString('fr-FR')}</span></h3>{/if}
+        {/if}
+        <div class="line">
+          <input type="checkbox" checked={nKept === r.words.length} indeterminate={nKept > 0 && nKept < r.words.length} disabled={r.each && !r.words.some((w) => choices?.has(w))} onchange={(e) => a.keepPreview(r.words, (e.target as HTMLInputElement).checked)} aria-label={'Garder ' + r.before + ' → ' + r.forms.join(' / ')} />
+          <div class="chg">
+            <button type="button" class="head serif" aria-expanded={isOpen} title={isOpen ? 'Replier' : 'Voir dans le texte'} onclick={() => { wordsShown = 30; toggle(r.key); }}>
+              <span><span class="muted">{r.before}</span> → <strong>{r.forms[ch ?? 0] === undefined || (r.each && ch === undefined) ? '?' : r.forms[ch ?? 0]}</strong></span><span class="n">{r.words.length > 1 ? '×' + r.words.length.toLocaleString('fr-FR') : ''}</span>
+            </button>
+            {#if r.forms.length > 1}{@render variants(r, r.words, ch)}{/if}
+            {#if r.deps.length}<div class="small warn">après {r.deps.join(', ')} : {r.depForm}</div>{/if}
+            {#if r.dead && !r.forms.includes(r.dead.end)}<div class="small muted">au bout : <span class="serif">{r.dead.end}</span></div>{/if}
+            {#if isOpen}
+              {#each r.words.slice(0, wordsShown) as w (w)}
+                <div class="occ">
+                  {#if r.words.length > 1 && !r.each}<input type="checkbox" checked={kept(r, w)} onchange={() => a.keepPreview([w], !kept(r, w))} aria-label="Garder cette occurrence" />{/if}
+                  <div>{@render context(r, w)}{#if r.each && r.words.length > 1}{@render variants(r, [w], choices?.get(w))}{/if}</div>
+                </div>
+              {/each}
+              {#if r.words.length > wordsShown}<button type="button" class="btn-link" onclick={() => (wordsShown += PAGE)}>Afficher la suite ({(r.words.length - wordsShown).toLocaleString('fr-FR')})</button>{/if}
+            {:else if r.rank < 3}{@render context(r, r.words[0])}{/if}
+          </div>
+        </div>
+      {/each}
       {#if rows.length > shownN}
-        <button type="button" class="btn-link more" onclick={() => (shownN += PAGE)}>Afficher {Math.min(PAGE, rows.length - shownN)} de plus ({(rows.length - shownN).toLocaleString('fr-FR')} non affichés, retenus sauf décochage)</button>
+        <button type="button" class="btn-link more" onclick={() => (shownN += PAGE)}>Afficher la suite ({(rows.length - shownN).toLocaleString('fr-FR')} non affichés, retenus sauf décochage)</button>
       {/if}
     </div>
     <div class="act">
       <button type="button" class="btn-primary" disabled={!nSel} onclick={apply} onkeydown={(e) => e.key === 'Enter' && e.repeat && e.preventDefault()} {@attach focusOn(focusKey)}>Appliquer ({nSel.toLocaleString('fr-FR')})</button>
-      {#if pv.kind === 'rule' && next}<button type="button" class="btn" onclick={() => a.skipPreview()} title={'Passer à « ' + next + ' » sans rien appliquer'}>Passer</button>{/if}
-      <button type="button" class="btn" onclick={() => a.discardPreview()}>Abandonner</button>
+      <button type="button" class="btn" onclick={() => a.discardPreview()}>Fermer</button>
     </div>
-    {#if pv.kind === 'rule'}<p class="note">Entrée : appliquer, puis passer à la règle suivante.</p>{/if}
   {/if}
 </div>
 
@@ -178,8 +191,15 @@
   .label { font-size: 18px; }
   .tools { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .tbl { border-top: 1px solid var(--line); margin: 0 -16px; overflow-x: auto; }
-  .t th:first-child, .t td:first-child { padding-left: 16px; width: 1%; }
-  .chg > .serif { font-size: 16px; white-space: nowrap; }
+  .sec { margin: 0; padding: 12px 16px 4px; }
+  .n { font-family: var(--sans); font-size: 12px; font-weight: 400; color: var(--muted); }
+  .line { display: flex; gap: 10px; padding: 4px 16px; border-bottom: 1px solid var(--line-2); }
+  .line input { flex: none; align-self: flex-start; margin: 7px 0 0; accent-color: var(--blue); }
+  .chg { flex: 1; min-width: 0; }
+  .head { display: flex; width: 100%; justify-content: space-between; align-items: baseline; gap: 8px; min-height: 26px; padding: 0; border: 0; background: transparent; text-align: left; font-size: 16px; overflow-wrap: anywhere; }
+  .occ { display: flex; gap: 8px; padding: 2px 0; }
+  .occ input { margin-top: 5px; }
+  .self { align-self: flex-start; }
   .ctx { display: block; margin-top: 3px; border: 0; background: transparent; padding: 0; text-align: left; font-size: 14px; line-height: 1.4; }
   .ctx:hover .serif { text-decoration: underline; }
   .muted { color: var(--muted); }

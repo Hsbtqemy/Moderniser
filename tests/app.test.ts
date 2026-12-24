@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Atelier } from '../src/app/state.svelte';
 import { EXAMPLE_PROFILE, sampleBlocks, SAMPLE_NAME } from '../src/app/sample';
 import { saveProfile } from '../src/io';
-import { gridRule, Lexicon, ruleFromCorrection, type GridDef } from '../src/engine';
+import { gridRule, Lexicon, ALL_RULES, ruleFromCorrection, type GridDef } from '../src/engine';
 
 function fresh() {
   const a = new Atelier();
@@ -26,7 +26,7 @@ describe('atelier', () => {
     expect(n).toBeGreaterThan(50);
     a.openPreview('ex-s');
     expect(a.pending.size).toBe(n);
-    a.togglePreviewItem(word(a, 'eſt'));
+    a.keepPreview([word(a, 'eſt')], false);
     expect(a.previewSelected()).toBe(n - 1);
     a.applyPreview();
     expect(a.stats.modified).toBe(n - 1);
@@ -74,21 +74,40 @@ describe('atelier', () => {
     expect(ids()).not.toContain(id);
   });
 
-  it('appliquer enchaîne sur la règle suivante qui a des propositions ; « Passer » aussi', () => {
+  it('toutes les règles en un aperçu : appliqué et annulé en une opération, puis ce qui reste à trancher', () => {
     const a = fresh();
-    const defs = a.engine!.ruleDefs;
-    const after = (id: string) => defs.slice(defs.findIndex((r) => r.id === id) + 1).find((r) => (a.counts.get(r.id) ?? 0) > 0)?.id;
-    a.openPreview('ex-s');
+    a.lexicon = new Lexicon(['avoir', 'avec', 'est', 'à', 'a']);
+    a.openPreview(ALL_RULES);
+    const pv = () => (a.preview?.kind === 'rule' ? a.preview : null);
+    const w = word(a, 'auoir');
+    expect(pv()!.result.items.find((x) => x.w === w)).toMatchObject({ before: 'auoir', forms: ['avoir'], each: false });
+    const n = a.previewSelected();
     a.applyPreview();
-    const n1 = after('ex-s');
-    expect(n1).toBeTruthy();
-    expect(a.preview?.kind === 'rule' && a.preview.ruleId).toBe(n1);
-    const n2 = after(n1!);
-    a.skipPreview();
-    expect(a.preview?.kind === 'rule' ? a.preview.ruleId : null).toBe(n2 ?? null);
-    // la dernière règle : plus rien à enchaîner
-    a.openPreview('ex-lex');
-    a.skipPreview();
+    expect(a.engine!.form(w)).toBe('avoir');
+    expect(a.engine!.form(word(a, 'eſt'))).toBe('est');
+    expect(a.stats.modified).toBe(n);
+    expect(a.engine!.journal.length).toBe(1);
+    // « a » attend un choix : l'aperçu reste ouvert dessus
+    expect(pv()!.result.items.length).toBeGreaterThan(0);
+    expect(pv()!.result.items.every((x) => x.each)).toBe(true);
+    expect(a.applyFromKey(false)).toBe(false);
+    a.choosePreview(pv()!.result.items.map((x) => x.w), 1);
+    a.applyPreview();
+    expect(a.preview).toBeNull();
+    expect(a.props.list.length).toBe(0);
+    expect(a.engine!.undo(a.engine!.journal[0].id)).toEqual({ restored: n, kept: 0 });
+    a.touch();
+    expect(a.stats.modified).toBe(0);
+  });
+
+  it('toutes les règles : un mot connu qui ne le serait plus est décoché', () => {
+    const a = new Atelier();
+    a.newProject([{ role: 'p', runs: [{ t: 'louer auoir', f: '' }] }], { title: 't', file: 't' }, [{ id: 'uv', prof: 'texte', kind: 'sub', from: 'u', to: 'v', before: 'v', after: 'v' }]);
+    a.lexicon = new Lexicon(['louer', 'avoir']);
+    a.openPreview(ALL_RULES);
+    expect(a.previewSelected()).toBe(1);
+    a.applyPreview();
+    expect(a.engine!.form(0)).toBe('louer');
     expect(a.preview).toBeNull();
   });
 
@@ -121,8 +140,7 @@ describe('atelier', () => {
     a.rightOpen = true;
     expect(a.applyFromKey(false)).toBe(true);
     expect(a.counts.get('ex-s')).toBe(0);
-    // l'aperçu suivant vient de s'ouvrir : une seconde frappe immédiate n'y touche pas
-    expect(a.preview).not.toBeNull();
+    expect(a.preview).toBeNull();
     expect(a.applyFromKey(false)).toBe(false);
   });
 
@@ -196,7 +214,7 @@ describe('atelier', () => {
     expect(pv.kind).toBe('rule');
     expect(a.previewSelected()).toBe(0);
     const w = word(a, 'a');
-    a.choosePreview(w, 0);
+    a.choosePreview([w], 0);
     a.applyPreview();
     expect(a.engine!.form(w)).toBe('à');
     expect(a.stats.modified).toBe(1);

@@ -4,7 +4,7 @@
   const ops = $derived.by(() => {
     void a.rev;
     // copies : une opération annulée est modifiée sur place, il faut un nouvel objet pour que l'affichage suive
-    return (a.engine?.journal ?? []).filter((o) => o.entries.length).map((o) => ({ ...o })).reverse();
+    return (a.engine?.journal ?? []).filter((o) => o.entries.length).map((o) => ({ ...o, n: new Set(o.entries.map((x) => x.w)).size })).reverse();
   });
   const when = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 </script>
@@ -17,7 +17,7 @@
     <div class={["op", { undone: op.undone }]}>
       <div class="l1"><span class="serif">{op.label}</span><span class="note">n° {op.id}</span></div>
       <div class="note">
-        {op.type === 'rule' ? 'Règle' : 'Main'} · {op.entries.length.toLocaleString('fr-FR')} mot(s){op.scopeLabel ? ' · ' + op.scopeLabel : ''} · {when(op.at)}{op.undone ? ' · annulée' : ''}
+        {op.type === 'rule' ? 'Règle' : 'Main'} · {op.n.toLocaleString('fr-FR')} mot(s){op.scopeLabel ? ' · ' + op.scopeLabel : ''} · {when(op.at)}{op.undone ? ' · annulée' : ''}
       </div>
       {#if !op.undone}<button type="button" class="btn-link" onclick={() => a.undo(op.id)}>Annuler l'opération</button>{/if}
     </div>
