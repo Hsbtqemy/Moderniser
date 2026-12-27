@@ -27,6 +27,8 @@ import {
   keepCase,
   sameForm,
   textForms,
+  formsToCheck,
+  type RestForm,
   type CandidateResult,
   type FormEntry,
   type FormsChoice,
@@ -145,7 +147,11 @@ export class Atelier {
   rightOpen = $state(true);
   leftTab = $state<LeftTab>('regles');
   side = $state<SidePanel>(null);
-  tab = $state<'apercu' | 'journal'>('apercu');
+  tab = $state<'apercu' | 'restes' | 'journal'>('apercu');
+  /** Mot montré dans le texte depuis la liste des mots à vérifier, sans ouvrir sa fiche. */
+  mark = $state<number | null>(null);
+  /** Formes à vérifier que l'expert garde telles quelles (clé : voir `restKey`). */
+  keptForms = $state.raw<ReadonlySet<string>>(new Set());
   /** Moment où l'aperçu affiché a été ouvert : une touche Entrée trop rapprochée ne l'applique pas. */
   previewAt = 0;
   /** Assistant « Analyser le texte » ouvert. */
@@ -166,7 +172,7 @@ export class Atelier {
   saveNote = $state('');
   notice = $state('');
   /** Demande de défilement vers un bloc (lue par la vue du texte). */
-  scrollReq = $state.raw<{ b: number; w?: number; n: number } | null>(null);
+  scrollReq = $state.raw<{ b: number; w?: number; n: number; quiet?: boolean } | null>(null);
 
   private seq = 1;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -295,6 +301,29 @@ export class Atelier {
   });
 
   matchSet = $derived(new Set(this.matches));
+
+  /**
+   * Mots à vérifier de la portée, par forme : non reconnus, à majuscule (noms propres probables), peut-être anciens, et ceux
+   * qu'une règle change encore. Les formes gardées telles quelles sont à part.
+   */
+  rest = $derived.by(() => {
+    void this.rev;
+    const out = { todo: [] as RestForm[], names: [] as RestForm[], old: [] as RestForm[], waiting: [] as RestForm[], kept: [] as RestForm[], n: 0 };
+    if (!this.engine) return out;
+    const has = this.props.has;
+    for (const r of formsToCheck(this.engine, this.lexicon, this.engineScope)) {
+      if (this.keptForms.has(r.key)) {
+        out.kept.push(r);
+        continue;
+      }
+      // une même forme peut attendre une règle ici, et plus là
+      const wait = r.words.filter((w) => has[w]);
+      if (wait.length) out.waiting.push({ ...r, words: wait });
+      if (wait.length < r.words.length) (r.old ? out.old : r.name ? out.names : out.todo).push(wait.length ? { ...r, words: r.words.filter((w) => !has[w]) } : r);
+    }
+    out.n = new Set([...out.todo, ...out.names, ...out.old, ...out.waiting].map((r) => r.key)).size;
+    return out;
+  });
 
   // ------------------------------------------------------------ portée
 
@@ -482,8 +511,9 @@ export class Atelier {
     const profils = l.profils.filter((p) => p.id !== FORMS_PROFILE);
     this.profils = profils.some((p) => p.id === 'texte') ? profils : [...profils, TEXT_PROFILE];
     this.engine = l.engine;
-    const rel = l.relecture as { relus?: Array<[number, string]>; cur?: number } | undefined;
+    const rel = l.relecture as { relus?: Array<[number, string]>; cur?: number; gardes?: string[] } | undefined;
     this.reviewed = new Map(rel?.relus ?? []);
+    this.keptForms = new Set(rel?.gardes ?? []);
     this.cur = rel?.cur ?? Math.max(0, l.engine.doc.blocks.findIndex((b) => b.role !== 'head'));
     for (const r of l.engine.ruleDefs) {
       const n = Number(/^t(\d+)$/.exec(r.id)?.[1] ?? 0);
@@ -501,6 +531,9 @@ export class Atelier {
     this.hov = null;
     this.sug = null;
     this.reviewed = new Map();
+    this.keptForms = new Set();
+    this.mark = null;
+    if (this.tab === 'restes') this.tab = 'apercu';
     this.scope = 'all';
     this.q = '';
     this.side = null;
@@ -512,7 +545,7 @@ export class Atelier {
   projectData() {
     const e = this.engine;
     if (!e) return null;
-    return saveProject(e, { meta: this.meta, blocs: this.blocs }, this.profils, { relus: [...this.reviewed], cur: this.cur });
+    return saveProject(e, { meta: this.meta, blocs: this.blocs }, this.profils, { relus: [...this.reviewed], cur: this.cur, ...(this.keptForms.size && { gardes: [...this.keptForms] }) });
   }
 
   // ------------------------------------------------------------ projets gardés dans ce navigateur
@@ -947,7 +980,7 @@ export class Atelier {
 
   /** L'aperçu est-il à l'écran (volet ouvert, onglet Aperçu, aucun panneau par-dessus) ? */
   previewShown(): boolean {
-    return !!this.preview && this.rightOpen && !this.side && (this.tab === 'apercu' || !this.engine?.journal.some((o) => o.entries.length));
+    return !!this.preview && this.rightOpen && !this.side && (this.tab === 'apercu' || (this.tab === 'journal' && !this.engine?.journal.some((o) => o.entries.length)));
   }
 
   /** Appliquer au clavier : seulement un aperçu visible, ouvert depuis un instant (pas de touche tenue ni de double frappe). */
@@ -1164,6 +1197,48 @@ export class Atelier {
     this.touch();
   }
 
+  // ------------------------------------------------------------ mots à vérifier
+
+  openRest() {
+    if (!this.engine || !this.leaveEdit()) return;
+    this.sel = null;
+    this.sug = null;
+    this.side = null;
+    this.tab = 'restes';
+    this.rightOpen = true;
+  }
+
+  /** Montre un mot dans le texte sans quitter la liste. */
+  look(w: number) {
+    const b = this.doc!.wordBlock[w];
+    this.sel = null;
+    this.mark = w;
+    this.cur = b;
+    if (this.onlyTodo && this.review.get(b) === 'done') this.onlyTodo = false;
+    this.scrollTo(b, w, true);
+  }
+
+  /** Corrige à la main les mots d'une ligne, en une opération du journal. Renvoie son numéro. */
+  correctRest(words: readonly number[], text: string): number | null {
+    const e = this.engine;
+    const t = text.trim();
+    if (!e || !t || !words.length) return null;
+    // casses mêlées : chaque mot garde la sienne ; sinon la saisie fait foi
+    const mixed = words.some((w) => e.form(w) !== e.form(words[0]));
+    const op = e.setManualMany(words, (w) => (mixed ? keepCase(e.form(w), t) : t));
+    this.touch();
+    return op.id;
+  }
+
+  /** Garde des formes telles quelles, ou les remet dans la liste. Le texte ne change pas. */
+  keepForms(keys: readonly string[], on: boolean) {
+    const s = new Set(this.keptForms);
+    for (const k of keys) if (on) s.add(k);
+    else s.delete(k);
+    this.keptForms = s;
+    this.scheduleSave();
+  }
+
   previewSuggestion() {
     const s = this.sug;
     if (!s) return;
@@ -1176,8 +1251,9 @@ export class Atelier {
 
   // ------------------------------------------------------------ navigation
 
-  scrollTo(b: number, w?: number) {
-    this.scrollReq = { b, w, n: (this.scrollReq?.n ?? 0) + 1 };
+  /** `quiet` : sans donner la main au mot. */
+  scrollTo(b: number, w?: number, quiet = false) {
+    this.scrollReq = { b, w, quiet, n: (this.scrollReq?.n ?? 0) + 1 };
   }
 
   goTo(b: number) {

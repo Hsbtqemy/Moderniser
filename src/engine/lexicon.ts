@@ -37,6 +37,20 @@ export const OLD_CHARS = /[^a-zàâäçéèêëîïôöùûüÿœæ'’-]/;
 export const FALSE_FRIENDS: ReadonlySet<string> = new Set('mout cele celes bele beles tele teles sai çou fame fames nes vet ves alé alés assés'.split(' '));
 
 /**
+ * Graphies anciennes que le lexique prend pour un mot moderne, souvent rare (« ceste », gant de combat ; « il teste »),
+ * et la forme moderne attendue. Une orthographe seulement : un mot vieilli (« moult », « jusques ») n'y est pas.
+ */
+export const OLD_SPELLINGS: ReadonlyMap<string, readonly string[]> = new Map(
+  `estes êtes, este été, ceste cette, cestes cettes, teste tête, testes têtes, fenestre fenêtre, fenestres fenêtres, preste prête, prestes prêtes,
+  prester prêter, haste hâte, hastes hâtes, baston bâton, bastons bâtons, fustes fûtes, encor encore, voila voilà, dés dès, prés près, o ô, pole pôle,
+  boëtte boîte, crû cru, crûs crus, leu lu, liure livre/lire, liures livres, iambe jambe, iambes jambes, av au, mays mais, puys puis, gay gai, gays gais,
+  amans amants, cens cents, défens défends, répons réponds, avés avez, affin afin, menasse menace, bled blé, convent couvent, i j, nôtre notre, vôtre votre`
+    .split(',')
+    .map((x) => x.trim().split(' '))
+    .map(([old, now]) => [old, now.split('/')]),
+);
+
+/**
  * Formes rares du lexique qui cachent une graphie ancienne très courante : « avoient » (avaient) y est une forme
  * d'« avoyer ». Écartées à la construction du lexique.
  */

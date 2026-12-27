@@ -9,3 +9,4 @@ export * from './analyse';
 export * from './joins';
 export * from './splits';
 export * from './forms';
+export * from './rest';

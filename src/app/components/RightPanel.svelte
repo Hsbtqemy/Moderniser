@@ -6,15 +6,22 @@
   import RuleEditor from './RuleEditor.svelte';
   import WordCard from './WordCard.svelte';
   import Preview from './Preview.svelte';
+  import Rest from './Rest.svelte';
   import Journal from './Journal.svelte';
 
   const nOps = $derived.by(() => {
     void a.rev;
     return a.engine?.journal.filter((o) => o.entries.length).length ?? 0;
   });
+
+  // la fiche d'un mot s'ouvre au-dessus de la liste des mots à vérifier : la montrer, même liste défilée
+  let panel: HTMLElement | undefined = $state();
+  $effect(() => {
+    if (a.sel !== null && a.tab === 'restes' && panel) panel.scrollTop = 0;
+  });
 </script>
 
-<aside class={["right", { wide: !a.engine || a.home }]} aria-label="Volet de travail">
+<aside class={["right", { wide: !a.engine || a.home }]} aria-label="Volet de travail" bind:this={panel}>
   {#if a.side?.kind === 'open'}
     {#key a.side.tab}<OpenPanel />{/key}
   {:else if a.side?.kind === 'export'}
@@ -36,16 +43,17 @@
   {/if}
 
   <!-- pendant l'écriture d'une règle ou sur la fiche d'un mot, rien à dire tant qu'aucun aperçu n'est ouvert -->
-  {#if a.engine && !a.side && !((a.edit || a.sel !== null) && !a.preview && !(a.tab === 'journal' && nOps))}
+  {#if a.engine && !a.side && !((a.edit || a.sel !== null) && !a.preview && !(a.tab === 'journal' && nOps) && a.tab !== 'restes')}
     <section class="work">
       <!-- le journal n'apparaît qu'une fois quelque chose appliqué -->
-      {#if nOps}
+      {#if nOps || a.tab === 'restes'}
         <div role="group" aria-label="Panneau" class="segs">
           <button type="button" class="seg" aria-pressed={a.tab === 'apercu'} onclick={() => (a.tab = 'apercu')}>Aperçu</button>
-          <button type="button" class="seg" aria-pressed={a.tab === 'journal'} onclick={() => (a.tab = 'journal')}>Journal · {nOps}</button>
+          <button type="button" class="seg" aria-pressed={a.tab === 'restes'} onclick={() => a.openRest()}>À vérifier</button>
+          {#if nOps}<button type="button" class="seg" aria-pressed={a.tab === 'journal'} onclick={() => (a.tab = 'journal')}>Journal · {nOps}</button>{/if}
         </div>
       {/if}
-      {#if a.tab === 'journal' && nOps}<Journal />{:else}<Preview />{/if}
+      {#if a.tab === 'journal' && nOps}<Journal />{:else if a.tab === 'restes'}<Rest />{:else}<Preview />{/if}
     </section>
   {/if}
 </aside>

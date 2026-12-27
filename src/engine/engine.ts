@@ -1068,6 +1068,19 @@ export class Engine {
     return [...out, ...hand.values()];
   }
 
+  /** Formes actuelles des mots ni corrigés à la main, ni joints : une entrée par groupe de mots de même sort. */
+  openForms(): Array<{ orig: string; form: string; words: number[] }> {
+    const J = this.junctions();
+    const out: Array<{ orig: string; form: string; words: number[] }> = [];
+    for (const all of this.groups().values()) {
+      const w0 = all[0];
+      const formId = this.doc.wordForm[w0];
+      const words = this.manualMap.size || J.left.size ? all.filter((w) => !this.manualMap.has(w) && !J.left.has(w) && !J.right.has(w)) : all;
+      if (words.length) out.push({ orig: this.doc.forms[formId], form: this.compute(formId, this.dec[w0], this.sig[w0]).w, words });
+    }
+    return out;
+  }
+
   /** Mots qui portent au moins une décision ou une correction (leur forme dépend des règles retenues). */
   treatedWords(): number[] {
     const out: number[] = [];
