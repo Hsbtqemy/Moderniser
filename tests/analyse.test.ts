@@ -85,6 +85,18 @@ describe('analyse du texte', () => {
     expect(['faisoit', 'pensois', 'doit'].map((w) => c.fn(w, w, 0))).toEqual(['faisait', 'pensais', 'doit']);
   });
 
+  it('oi prononcé ai : infinitifs en -noître et -paroître, sans toucher à croître ; « avoient » n’est pas protégé', () => {
+    const lx = new Lexicon(['avait', 'avaient', 'avoient', 'doit', 'connaître', 'reconnaître', 'paraître', 'disparaître', 'croître', 'cloître']);
+    const dd = doc('avoit avoient doit connoître reconnoitre paroiſtre diſparoistre croître cloître croiſtre');
+    const s = defaultSelection(dd, lx, []);
+    const an = analyse(dd, lx, [], s);
+    const r = rulesFor(an, s).find((x) => x.from === 'oit')!;
+    expect(r.exc).toEqual(['doit']);
+    const c = compileRule({ ...r, id: 'o' });
+    const got = ['avoit', 'avoient', 'doit', 'connoître', 'reconnoitre', 'paroistre', 'disparoistre', 'croître', 'cloître', 'croistre'].map((w) => c.fn(w, w, 0));
+    expect(got).toEqual(['avait', 'avaient', 'doit', 'connaître', 'reconnaître', 'paraître', 'disparaître', 'croître', 'cloître', 'croistre']);
+  });
+
   it('esperluette proposée ; une seconde analyse ne recrée pas les règles déjà écrites', () => {
     const lx = new Lexicon(['faisait', 'pensais', 'doit', 'et', 'comme']);
     const dd = doc('faisoit pensois doit & cõme');

@@ -36,6 +36,12 @@ export const OLD_CHARS = /[^a-zàâäçéèêëîïôöùûüÿœæ'’-]/;
  */
 export const FALSE_FRIENDS: ReadonlySet<string> = new Set('mout cele celes bele beles tele teles sai çou fame fames nes vet ves alé alés assés'.split(' '));
 
+/**
+ * Formes rares du lexique qui cachent une graphie ancienne très courante : « avoient » (avaient) y est une forme
+ * d'« avoyer ». Écartées à la construction du lexique.
+ */
+const HIDING: ReadonlySet<string> = new Set(['avoient']);
+
 /** Mot élidé et son suivant, écrits d'un tenant par une règle : « l'autre ». */
 const ELIDED = /^(?:[cdjlmnst]|(?:jus|lors|puis|quoi)?qu)'(?=[aeiouyhàâéèêëîïôœæ])/;
 
@@ -75,7 +81,7 @@ export class Lexicon {
     const groups = new Map<string, string[]>();
     for (const raw of words) {
       const w = raw.trim().toLowerCase();
-      if (!w || w.startsWith('#') || this.set.has(w)) continue;
+      if (!w || w.startsWith('#') || HIDING.has(w) || this.set.has(w)) continue;
       this.set.add(w);
       if (/[-'’]/.test(w)) {
         const p = w.split(/[-'’]/);
