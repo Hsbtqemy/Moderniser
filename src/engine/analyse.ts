@@ -140,7 +140,16 @@ export const CATALOG: CatalogEntry[] = [
     step: 'graphie',
     title: 'oi prononcé ai',
     versions: [
-      { label: 'terminaisons -oit, -oient, -ois → -ait, -aient, -ais', rules: [R('Morphologie', 'oit', 'ait', { pos: 'end' }), R('Morphologie', 'oient', 'aient', { pos: 'end' }), R('Morphologie', 'ois', 'ais', { pos: 'end' })] },
+      {
+        label: 'terminaisons -oit, -oient, -ois → -ait, -aient, -ais ; -noître, -paroître → -naître, -paraître',
+        rules: [
+          R('Morphologie', 'oit', 'ait', { pos: 'end' }),
+          R('Morphologie', 'oient', 'aient', { pos: 'end' }),
+          R('Morphologie', 'ois', 'ais', { pos: 'end' }),
+          // pas « oître » seul : croître, cloître
+          ...['oître', 'oitre', 'oistre'].flatMap((x) => ['n', 'par'].map((k) => R('Morphologie', k + x, k + 'aître', { pos: 'end' }))),
+        ],
+      },
       { label: 'oi → ai partout', rules: [R('Graphie', 'oi', 'ai')] },
     ],
   },
