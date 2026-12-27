@@ -130,7 +130,7 @@
   {:else if !pv}
     {#if a.props.list.length && !(a.leftOpen && a.leftTab === 'regles')}<button type="button" class="btn-primary self" onclick={() => a.openPreview(ALL_RULES)}>Vérifier les changements</button>{/if}
     <p class="note">Cliquez sur une règle pour ne voir que ses changements, ou sur un mot pour le corriger.</p>
-    <p class="note">Ce qui reste à moderniser : <button type="button" class="btn-link" onclick={() => a.openAnalyse()}>analyser le texte</button>.</p>
+    <p class="note">Ce qui reste à moderniser : <button type="button" class="btn-link" onclick={() => a.openAnalyse()}>analyser le texte</button>{#if a.rest.n}, ou <button type="button" class="btn-link" onclick={() => a.openRest()}>voir les {count(a.rest.n, 'mot non reconnu', 'mots non reconnus')}</button>{/if}.</p>
   {:else}
     <div class="label serif">{pv.label}</div>
     <div class="note">{pv.kind === 'rule' ? a.scopeName(pv.scope) : pv.unify ? 'Occurrences à unifier' : 'Autres occurrences'} · {fmt(nSel)} retenu{nSel > 1 ? 's' : ''} sur {fmt(total)}</div>

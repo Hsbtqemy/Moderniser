@@ -65,7 +65,9 @@
     return { orig, mod };
   });
 
-  const linked = $derived(a.hov?.w ?? a.sel ?? -1);
+  // mot choisi, ou montré depuis la liste des mots non reconnus
+  const chosen = $derived(a.sel ?? (a.tab === 'restes' && a.rightOpen && !a.side && !a.edit ? a.mark : null) ?? -1);
+  const linked = $derived(a.hov?.w ?? chosen);
   const rv = $derived(a.review.get(b) ?? 'todo');
 
   const fcls = (f: string) => (f ? (f.includes('i') ? ' fi' : '') + (f.includes('b') ? ' fb' : '') + (f.includes('s') ? ' fs' : '') : '');
@@ -105,7 +107,7 @@
           role="button"
           tabindex="0"
           id={'w-' + m.w}
-          class={'w ' + m.kind + (a.sel === m.w ? ' sel' : '') + (m.hit ? ' hit' : '')}
+          class={'w ' + m.kind + (chosen === m.w ? ' sel' : '') + (m.hit ? ' hit' : '')}
           aria-label={m.aria}
           aria-haspopup="dialog"
           onclick={() => a.select(m.w)}

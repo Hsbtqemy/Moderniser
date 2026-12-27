@@ -105,7 +105,7 @@
         const el = req.w !== undefined ? document.getElementById('w-' + req.w) : document.getElementById('blk-' + req.b);
         if (el) {
           el.scrollIntoView({ block: req.w !== undefined ? 'center' : 'start' });
-          if (req.w !== undefined) (el as HTMLElement).focus({ preventScroll: true });
+          if (req.w !== undefined && !req.quiet) (el as HTMLElement).focus({ preventScroll: true });
         }
       }),
     );

@@ -46,6 +46,7 @@ Il fait partie d'un projet plus large d'édition numérique (index, lexique, bib
   - `lexicon.ts` : le lexique.
   - `joins.ts` : jonctions d'après le lexique (listes « sûres » et « à trancher »).
   - `splits.ts` : mots collés par élision (« lautre »).
+  - `rest.ts` : les mots que le lexique ne connaît pas, dans la version modernisée telle qu'elle est.
   - `forms.ts` : la table des formes établies, la cohérence, et la règle qu'on en tire.
 - Interface dans `src/app`, entrées et sorties dans `src/io` (import Word, ODT, TEI et texte ; export TEI, Word, OpenDocument et texte).
 - Volumétrie : environ 443 000 mots (FreEM complet). Chaque opération doit rester sous une demi-seconde.
@@ -81,6 +82,7 @@ Fait :
 - **passe de finition** (critères et détecteur d’[Impeccable](https://github.com/pbakaus/impeccable), hors du dépôt) : liste des règles groupée par profil, portée en menu, écrans étroits (volets rétrécis sous 1 180 px, empilés sous 900 px), Échap ferme les volets d’import et Exporter. Un mot du texte est un `<span role="button">`, pas un `<button>` : sinon la ligne se coupe après « l’ ».
 - **Exporter par usage** : lire et faire relire (Word ou OpenDocument, le second en révisions), publier (TEI) en vue, le reste sous « Autres ». La version se choisit partout avec les mêmes mots (« Modernisé », « Original », « Les deux ») ; « Les deux » n’existe qu’en TEI, car pour un document c’est « Faire relire ».
 - **Mes projets** (`Projects.svelte`) : page d’accueil, toujours accessible en haut à gauche. Chaque projet est gardé dans le navigateur sous son identifiant, sa fiche (`info:…`) à part, pour lister sans ouvrir les textes ; le travail d’avant la liste reste sous la clé `projet`. On ne quitte un projet qu’une fois enregistré (`leave`). Un nouveau projet part sans règles, sauf case cochée.
+- **Mots non reconnus** (`rest.ts`, `Rest.svelte`) : bouton sous « Vérifier les changements », pour finir à la main ce que les règles laissent. Une ligne par forme absente du lexique (pris au pied de la lettre : un accent manquant compte), la plus fréquente d’abord ; à part, les mots à majuscule et ceux qu’une règle change encore. **Entrée** corrige ou garde, puis ouvre la ligne suivante. Une correction va au journal ; « Garder » ne touche pas au texte et se note dans le projet (`gardes`), par forme.
 
 Suite prévue : à décider avec l'utilisateur.
 
