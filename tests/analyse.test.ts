@@ -151,8 +151,8 @@ describe('analyse du texte', () => {
   });
 
   it('proposition retenue d’office : des formes gagnées, pas trop d’exceptions', () => {
-    expect(worthIt({ touched: 3, touchedN: 3, gains: [{} as never], gainN: 5, losses: [{} as never, {} as never], lossN: 9, others: 0, othersEx: [], perRule: [1], exists: [false] })).toBe(true);
-    expect(worthIt({ touched: 3, touchedN: 3, gains: [{} as never], gainN: 5, losses: [{} as never, {} as never, {} as never], lossN: 3, others: 0, othersEx: [], perRule: [1], exists: [false] })).toBe(false);
+    expect(worthIt({ rules: [], touched: 3, touchedN: 3, gains: [{} as never], gainN: 5, losses: [{} as never, {} as never], lossN: 9, others: 0, othersEx: [], perRule: [1], exists: [false] })).toBe(true);
+    expect(worthIt({ rules: [], touched: 3, touchedN: 3, gains: [{} as never], gainN: 5, losses: [{} as never, {} as never, {} as never], lossN: 3, others: 0, othersEx: [], perRule: [1], exists: [false] })).toBe(false);
   });
 
   it('au bout des propositions : rien d’abîmé d’office, les noms propres gardent leur graphie', () => {
@@ -202,17 +202,17 @@ describe('analyse du texte', () => {
       expect(out('trouuer seruir luy').words).toBe('trouver servir lui');
     });
 
-    it('graphie trompeuse : montrée, jamais retenue d’office', () => {
+    it('graphie trompeuse : montrée, jamais retenue d’office ; les participes en -eu le sont', () => {
       const { s, an, words } = out('veu receu deus peu');
       expect(worthShowing(ev(an, 'eu-u'))).toBe(true);
       expect(s.chosen.has('eu-u')).toBe(false);
-      expect(words).toBe('veu receu deus peu');
+      expect(words).toBe('vu recu deus peu');
     });
 
     it('rien à gagner, ou bien plus à perdre : rien à montrer', () => {
       const { an } = out('dans sans mais pays deux');
       for (const e of CATALOG) expect(an.evals.get(e.id)!.some(worthShowing), e.id).toBe(false);
-      const x = { touched: 0, touchedN: 0, gains: [{} as never], gainN: 1, lossN: 9, others: 0, othersEx: [], perRule: [1], exists: [false] };
+      const x = { rules: [], touched: 0, touchedN: 0, gains: [{} as never], gainN: 1, lossN: 9, others: 0, othersEx: [], perRule: [1], exists: [false] };
       expect(worthShowing({ ...x, losses: Array(8).fill({}) })).toBe(true);
       expect(worthShowing({ ...x, losses: Array(9).fill({}) })).toBe(false);
     });
@@ -223,6 +223,55 @@ describe('analyse du texte', () => {
       const s = defaultSelection(dd, lx, [], CATALOG, c);
       expect(JSON.stringify([...analyse(dd, lx, [], s, CATALOG, c).evals])).toBe(JSON.stringify([...analyse(dd, lx, [], s).evals]));
       expect(rulesFor(analyse(dd, lx, [], s), s).length).toBeGreaterThan(8);
+    });
+  });
+
+  describe('graphies longtemps oubliées', () => {
+    const lx = new Lexicon(
+      'votre maître tantôt aussi assez passer est reste esprit triste presque montrer vois crois sais joie voie aient pauvre ouvrage vue reçue queue loue faible connaissance connaître inconnu venger aventure prends attends hasard onze lois voix choix offense style trône avec néanmoins temps toujours fidèle courroux flamme jeter appeler ai aime hui le la passion'.split(' '),
+    );
+    const out = (t: string) => {
+      const dd = doc(t);
+      const s = defaultSelection(dd, lx, []);
+      const an = analyse(dd, lx, [], s);
+      return { dd, s, an, words: [...dd.wordForm].map((f) => an.finalForms[f]).join(' ') };
+    };
+
+    it('s muet après toute voyelle, même quand les mots modernes à protéger sont plus nombreux ; « ss » intact', () => {
+      const { s, words } = out('voſtre maiſtre tantoſt monſtrer auſſi aſſez paſſer eſt reſte eſprit triſte preſque');
+      expect(words).toBe('votre maitre tantot montrer aussi assez passer est reste esprit triste presque');
+      expect([...s.exc.get('s-muet')!].sort()).toEqual(['esprit', 'est', 'presque', 'reste', 'triste']);
+    });
+
+    it('i’ devant apostrophe, jamais le chiffre romain', () => {
+      const { an, s, words } = out('i’ay i’aime I’ay auiourd’huy tome I i’ay');
+      expect(words.split(' ').filter((x) => x === 'j').length).toBe(3);
+      expect(words).toContain('aujourd');
+      // « I » sert ici autant de chiffre que d'élision : laissé à l'expert
+      expect(words.split(' ').filter((x) => x === 'I').length).toBe(2);
+      const r = rulesFor(an, s).find((x) => x.from === 'i' && x.pos === 'word')!;
+      expect(r.cs).toBe('exact');
+      expect(compileRule({ ...r, id: 'x' }).fn('I', 'I', 0)).toBe('I');
+    });
+
+    it('verbes, terminaisons et mots courants', () => {
+      expect(out('voy croy sçay').words).toBe('vois crois sais');
+      expect(out('joye voye ayent').words).toBe('joie voie aient');
+      expect(out('pauure ouurage').words).toBe('pauvre ouvrage');
+      expect(out('veuë receuë louë queuë').words).toBe('vue recue loue queue');
+      expect(out('foible connoissance connoistre cognoistre incogneu').words).toBe('faible connaissance connaître connaître inconnu');
+      expect(out('vanger avanture prens attens').words).toBe('venger aventure prends attends');
+      expect(out('hazard onze loix voix choix offence stile throne').words).toBe('hasard onze lois voix choix offense style trone');
+      expect(out('auecque neantmoins tems tousiours').words).toBe('avec néanmoins temps toujours');
+      expect(out('paßion').words).toBe('passion');
+    });
+
+    it('consonnes doubles : une liste tirée du texte, sans les noms propres, qu’une relance ne recrée pas', () => {
+      const { dd, an, s, words } = out('fidelle couroux flame jetter appeller aſſez Couroux Flater');
+      expect(words).toBe('fidèle courroux flamme jeter appeler assez Courroux Flater');
+      const rules = rulesFor(an, s).map((r, i) => ({ ...r, id: 'r' + i }));
+      expect(rules.find((r) => r.name === 'Consonnes doubles ou simples')!.list!.split('\n')).toContain('couroux = courroux');
+      expect(rulesFor(analyse(dd, lx, rules, s), s)).toEqual([]);
     });
   });
 });

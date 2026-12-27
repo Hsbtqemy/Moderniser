@@ -43,14 +43,95 @@ export interface CatalogEntry {
   versions: Array<{ label: string; rules: Spec[] }>;
   /** Le lexique n'y suffit pas (« deus → dus » pour « deux ») : jamais retenue d'office. */
   ask?: boolean;
+  /** Touche beaucoup de mots modernes, tous connus du lexique (« est », « reste ») : retenue d'office malgré leur nombre. */
+  wide?: boolean;
+  /** Ne porte que sur les formes élidées (« i' » : « i'ay »), pas sur les mêmes lettres ailleurs (« I », chiffre romain). */
+  elided?: boolean;
+  /** Règles tirées des formes du texte, au lieu de celles de la version. */
+  build?: (forms: readonly BuildForm[], lex: Lexicon) => Spec[];
+}
+
+/** Forme du texte donnée à `build` : telle que les propositions précédentes la laissent. */
+export interface BuildForm {
+  form: string;
+  known: boolean;
+  /** Jamais en minuscules dans le texte : sans doute un nom propre. */
+  name: boolean;
 }
 
 const R = (cat: string, from: string, to: string, more: Partial<Spec> = {}): Spec => ({ kind: 'sub', cat, from, to, ...more });
 const LR = 'Lettres ramistes et s long';
+/** Remplacements d'une même position : « voi → vois ». */
+const RS = (cat: string, pairs: string, more: Partial<Spec> = {}): Spec[] =>
+  pairs.split(' ').map((p) => {
+    const [from, to] = p.split('=');
+    return R(cat, from, to, more);
+  });
+
+/** Consonnes qui se doublaient, ou non, autrement qu'aujourd'hui. */
+const DOUBLED = /[bcdfglmnprst]/;
+
+/**
+ * Formes inconnues à une consonne double près : « fidelle → fidèle », « couroux → courroux ». Une règle de lettres
+ * abîmerait trop de mots : on en fait une liste, tirée du texte. Plusieurs lectures possibles : au choix.
+ */
+function doubleList(forms: readonly BuildForm[], lex: Lexicon): Spec[] {
+  const lines = new Map<string, string>();
+  let each = false;
+  for (const { form, known, name } of forms) {
+    const k = lower(form);
+    if (known || name || k.length < 4 || lines.has(k)) continue;
+    const found = new Set<string>();
+    for (let i = 1; i < k.length; i++) {
+      if (!DOUBLED.test(k[i])) continue;
+      const c = k[i] === k[i - 1] ? k.slice(0, i) + k.slice(i + 1) : k[i] !== k[i + 1] && i < k.length - 1 ? k.slice(0, i) + k[i] + k.slice(i) : null;
+      if (c && isKnownWord(lex, c)) for (const x of lex.has(c) ? [c] : lex.variants(c)) found.add(x);
+    }
+    if (!found.size) continue;
+    if (found.size > 1) each = true;
+    lines.set(k, k + ' = ' + [...found].slice(0, 4).join(' / '));
+  }
+  if (!lines.size) return [];
+  return [{ kind: 'list', cat: 'Graphie', name: 'Consonnes doubles ou simples', list: [...lines.values()].join('\n'), ...(each && { choice: 'each' as const }) }];
+}
+
+/** Petits mots que le lexique ne connaît pas, et qu'aucune règle de lettres n'atteint. */
+const SMALL_WORDS = `avecque = avec
+avecques = avec
+auecque = avec
+auecques = avec
+aveque = avec
+aveques = avec
+encores = encore
+donques = donc
+doncques = donc
+gueres = guère
+neantmoins = néanmoins
+tousiours = toujours
+desia = déjà
+tems = temps
+longtems = longtemps
+païs = pays
+vuide = vide
+vuides = vides
+vuider = vider
+aage = âge
+aages = âges
+treuve = trouve
+treuves = trouves
+treuvent = trouvent
+treuver = trouver
+piez = pieds
+assés = assez
+cheute = chute
+subjet = sujet
+subjets = sujets
+ayeux = aïeux`;
 
 /** Transformations proposées. Rien n'y est propre à une époque : seule compte la présence dans le texte. */
 export const CATALOG: CatalogEntry[] = [
   { id: 's-long', step: 'car', title: 's long', versions: [{ label: 'ſ → s', rules: [R(LR, 'ſ', 's', { ex: [{ a: 'eſt', b: 'est' }] })] }] },
+  { id: 'eszett', step: 'car', title: 'ß', versions: [{ label: 'ß → ss', rules: [R(LR, 'ß', 'ss')] }] },
   { id: 'st-lig', step: 'car', title: 'Ligature ſt', versions: [{ label: 'ﬅ → st', rules: [R(LR, 'ﬅ', 'st')] }] },
   { id: 'lig-f', step: 'car', title: 'Ligatures typographiques', versions: [{ label: 'ﬁ ﬂ ﬀ → fi fl ff', rules: [R('Graphie', 'ﬁ', 'fi'), R('Graphie', 'ﬂ', 'fl'), R('Graphie', 'ﬀ', 'ff')] }] },
   { id: 'r-rot', step: 'car', title: 'r rond', versions: [{ label: 'ꝛ → r', rules: [R('Graphie', 'ꝛ', 'r')] }] },
@@ -90,7 +171,20 @@ export const CATALOG: CatalogEntry[] = [
       },
     ],
   },
-  { id: 'uu', step: 'ramistes', title: 'uu entre deux voyelles', versions: [{ label: 'uu → uv entre voyelles', rules: [R(LR, 'uu', 'uv', { before: 'v', after: 'v', ex: [{ a: 'trouuer', b: 'trouver' }] })] }] },
+  {
+    id: 'i-apos',
+    step: 'ramistes',
+    title: 'i devant une apostrophe',
+    elided: true,
+    versions: [{ label: 'i’ → j’, auiourd’ → aujourd’', rules: RS(LR, 'i=j I=J auiourd=aujourd Auiourd=Aujourd', { pos: 'word', cs: 'exact' }) }],
+  },
+  {
+    id: 'e-trema',
+    step: 'ramistes',
+    title: 'uë final',
+    versions: [{ label: 'euë, eüe → ue après consonne ; uë, üe → ue', rules: [...RS('Graphie', 'euë=ue euës=ues eüe=ue eües=ues', { pos: 'end', before: 'c' }), ...RS('Graphie', 'uë=ue uës=ues üe=ue ües=ues', { pos: 'end' })] }],
+  },
+  { id: 'uu', step: 'ramistes', title: 'uu après voyelle', versions: [{ label: 'uu → uv devant voyelle ; uur → uvr', rules: [R(LR, 'uu', 'uv', { before: 'v', after: 'v', ex: [{ a: 'trouuer', b: 'trouver' }] }), R(LR, 'uur', 'uvr', { before: 'v', after: 'v' })] }] },
   { id: 'uv-mid', step: 'ramistes', title: 'u entre deux voyelles', versions: [{ label: 'u → v entre voyelles', rules: [R(LR, 'u', 'v', { before: 'v', after: 'v', ex: [{ a: 'auoir', b: 'avoir' }] })] }] },
   {
     id: 'uv-r',
@@ -114,6 +208,7 @@ export const CATALOG: CatalogEntry[] = [
   { id: 'ij-start', step: 'ramistes', title: 'i en début de mot devant voyelle', versions: [{ label: 'i → j en début de mot, devant voyelle', rules: [R(LR, 'i', 'j', { pos: 'start', after: 'v', ex: [{ a: 'iamais', b: 'jamais' }] })] }] },
   { id: 'ij-mid', step: 'ramistes', title: 'i entre deux voyelles', versions: [{ label: 'i → j entre voyelles', rules: [R(LR, 'i', 'j', { before: 'v', after: 'v' })] }] },
   { id: 'ij-cons', step: 'ramistes', title: 'i après consonne', versions: [{ label: 'niu, diu, dio, obi, ubi → nju, dju, djo, obj, ubj', rules: [R(LR, 'niu', 'nju'), R(LR, 'diu', 'dju'), R(LR, 'dio', 'djo'), R(LR, 'obi', 'obj', { after: 'v' }), R(LR, 'ubi', 'ubj', { after: 'v' })] }] },
+  { id: 'oye', step: 'graphie', title: 'Terminaisons -oye et -aye', wide: true, versions: [{ label: 'oye, aye, oyent, ayent → oie, aie, oient, aient en fin de mot', rules: RS('Graphie', 'oye=oie oyes=oies oyent=oient aye=aie ayes=aies ayent=aient', { pos: 'end' }) }] },
   {
     id: 'y-end',
     step: 'graphie',
@@ -126,15 +221,23 @@ export const CATALOG: CatalogEntry[] = [
   },
   // après l'y : « luy » est devenu « lui », que le lexique protège
   { id: 'uv-cons', step: 'ramistes', title: 'u après consonne', versions: [{ label: 'nu, ru, lu, du → nv, rv, lv, dv devant voyelle', rules: [...'nrld'].map((c) => R(LR, c + 'u', c + 'v', { after: 'v' })) }] },
+  // après l'y : « voy » est devenu « voi »
+  {
+    id: 'je-s',
+    step: 'graphie',
+    title: 'Première personne sans s',
+    versions: [{ label: 'voy, croi, sçay… → vois, crois, sais', rules: RS('Morphologie', 'voy=vois voi=vois croy=crois croi=crois doy=dois doi=dois dy=dis di=dis fay=fais fai=fais connoy=connais connoi=connais cognoy=connais cognoi=connais reçoy=reçois reçoi=reçois vay=vais vai=vais suy=suis sui=suis sçay=sais sçai=sais say=sais sai=sais vien=viens revien=reviens', { pos: 'word' }) }],
+  },
+  // pas « ss » : aussi, assez
   {
     id: 's-muet',
     step: 'graphie',
     title: 's muet devant consonne',
-    versions: [
-      { label: 'es devant consonne → e', rules: [R('Graphie', 'es', 'e', { after: 'c' })] },
-      { label: 's après voyelle, devant consonne → supprimé', rules: [R('Graphie', 's', '', { before: 'v', after: 'c' })] },
-    ],
+    wide: true,
+    versions: [{ label: 's après voyelle, devant une autre consonne → supprimé ; monstr- → montr-', rules: [...[...'tmnlpcgbdqfvrj'].map((c) => R('Graphie', 's' + c, c, { before: 'v' })), R('Graphie', 'monstr', 'montr')] }],
   },
+  // avant les terminaisons : sinon « oi → ai partout » paraît meilleur, et l'emporte
+  { id: 'oi-mid', step: 'graphie', title: 'oi prononcé ai, dans le mot', versions: [{ label: 'connoiss-, paroiss-, foibl-, roid-, monnoi- → connaiss-, paraiss-, faibl-, raid-, monnai-', rules: [...RS('Graphie', 'noiss=naiss paroiss=paraiss monnoi=monnai'), ...RS('Graphie', 'foibl=faibl affoibl=affaibl roid=raid', { pos: 'start' })] }] },
   {
     id: 'oi-ai',
     step: 'graphie',
@@ -220,11 +323,30 @@ export const CATALOG: CatalogEntry[] = [
     ],
   },
   { id: 'ei-ai', step: 'graphie', title: 'ei pour ai', versions: [{ label: 'ei → ai', rules: [R('Graphie', 'ei', 'ai')] }] },
+  { id: 'an-en-mots', step: 'graphie', title: 'an pour en, dans quelques mots', versions: [{ label: 'vang-, avantur-, panch-, cepandant, audianc- → veng-, aventur-, pench-, cependant, audienc-', rules: RS('Graphie', 'vang=veng avantur=aventur panch=pench cepand=cepend audianc=audienc', { pos: 'start' }) }] },
   { id: 'an-en', step: 'graphie', title: 'an pour en', versions: [{ label: 'an → en', rules: [R('Graphie', 'an', 'en')] }] },
   { id: 'seur', step: 'graphie', title: 'seur pour sur', versions: [{ label: 'seur → sur', rules: [R('Graphie', 'seur', 'sur')] }] },
+  {
+    id: 'eu-part',
+    step: 'graphie',
+    title: 'Participes en -eu',
+    versions: [
+      {
+        label: 'veu, receu, creu, leu, conneu… → vu, recu, cru, lu, connu',
+        rules: [...['ceu', 'çeu', 'veu', 'creu', 'leu', 'meu', 'nneu'].flatMap((x) => ['', 'e', 's', 'es', 't'].map((f) => R('Morphologie', x + f, x.slice(0, -2) + 'u' + f, { pos: 'end' }))), ...RS('Morphologie', 'seu=su seue=sue seus=sus seues=sues seut=sut', { pos: 'word' }), ...RS('Morphologie', 'eû=u eûe=ue eûs=us', { pos: 'end', before: 'c' })],
+      },
+    ],
+  },
+  // après oi et -eu : « cognoistre » est devenu « cognaître »
+  { id: 'cogn', step: 'graphie', title: 'g muet de cognoître', versions: [{ label: 'cogn, congn → conn ; cogneu → connu', rules: RS('Graphie', 'congneu=connu cogneu=connu congn=conn cogn=conn') }] },
   { id: 'eu-u', step: 'graphie', title: 'eu final pour u', ask: true, versions: [{ label: 'eu, eue, eus, eues, eut → u, ue, us, ues, ut en fin de mot', rules: ['eu', 'eue', 'eus', 'eues', 'eut'].map((x) => R('Morphologie', x, x.slice(1), { pos: 'end' })) }] },
+  // avant les pluriels : « prens » n'est pas « prents »
+  { id: 'ens-ends', step: 'graphie', title: 'd muet de prends, attends', versions: [{ label: 'prens, attens, entens… → prends, attends, entends', rules: ['prens', 'attens', 'entens', 'pretens', 'prétens', 'apprens', 'comprens', 'reprens', 'entreprens', 'repons', 'répons', 'descens', 'defens', 'deffens', 'défens', 'rens'].map((x) => R('Morphologie', x, x.slice(0, -1) + 'ds', { pos: 'word' })) }] },
   { id: 'nts', step: 'graphie', title: 'Pluriels en -ans, -ens', versions: [{ label: 'ans, ens → ants, ents en fin de mot', rules: [R('Morphologie', 'ans', 'ants', { pos: 'end' }), R('Morphologie', 'ens', 'ents', { pos: 'end' })] }] },
-  { id: 'doubles', step: 'graphie', title: 'Consonnes doubles', versions: [{ label: 'll, tt, pp, ff → l, t, p, f', rules: [...'ltpf'].map((c) => R('Graphie', c + c, c)) }] },
+  { id: 'z-mid', step: 'graphie', title: 'z entre deux voyelles', versions: [{ label: 'z → s entre voyelles', rules: [R('Graphie', 'z', 's', { before: 'v', after: 'v' })] }] },
+  { id: 'oix', step: 'graphie', title: 'Terminaison -oix', wide: true, versions: [{ label: 'oix → ois en fin de mot', rules: [R('Graphie', 'oix', 'ois', { pos: 'end' })] }] },
+  { id: 'ence', step: 'graphie', title: 'c pour s', versions: [{ label: 'offenc-, -fence, -pence, -ponce → offens-, -fense, -pense, -ponse', rules: [R('Graphie', 'offenc', 'offens', { pos: 'start' }), ...RS('Graphie', 'fence=fense fences=fenses pence=pense pences=penses ponce=ponse ponces=ponses', { pos: 'end' })] }] },
+  { id: 'savant', step: 'graphie', title: 'Graphies savantes', versions: [{ label: 'chol, thr → col, tr ; stil-, mist-, tiran-, cilind- → styl-, myst-, tyran-, cylind-', rules: [...RS('Graphie', 'chol=col thr=tr'), ...RS('Graphie', 'stil=styl mist=myst tiran=tyran cilind=cylind', { pos: 'start' })] }] },
   {
     id: 'z-end',
     step: 'graphie',
@@ -234,8 +356,17 @@ export const CATALOG: CatalogEntry[] = [
       { label: 'tez → tés en fin de mot', rules: [R('Graphie', 'tez', 'tés', { pos: 'end' })] },
     ],
   },
+  { id: 'petits-mots', step: 'graphie', title: 'Petits mots', versions: [{ label: 'avecque, neantmoins, tems… → avec, néanmoins, temps', rules: [{ kind: 'list', cat: 'Graphie', name: 'Petits mots', list: SMALL_WORDS }] }] },
+  { id: 'doubles', step: 'graphie', title: 'Consonnes doubles ou simples', build: doubleList, versions: [{ label: 'd’après le lexique, mot par mot', rules: [] }] },
   { id: 'accents', step: 'accents', title: 'Accents d’après le lexique', versions: [{ label: 'Accents du lexique, au choix mot par mot', rules: [{ kind: 'lex', cat: 'Accents', choice: 'each' }] }] },
 ];
+
+/** Un des motifs figure-t-il dans le mot ? En une passe, même quand l'entrée en compte trente. */
+function anyOf(froms: readonly string[]): (x: string) => boolean {
+  if (froms.length === 1) return (x) => x.includes(froms[0]);
+  const re = new RegExp(froms.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'u');
+  return (x) => re.test(x);
+}
 
 /** Lettres et signes que le français moderne emploie : le reste est signalé. */
 const MODERN = /[a-zàâäçéèêëîïôöùûüÿœæ'’-]/;
@@ -253,6 +384,8 @@ export interface FormEx {
 }
 
 export interface Eval {
+  /** Règles mesurées : celles de la version, ou celles tirées du texte (`build`). */
+  rules: Spec[];
   /** Formes changées (et occurrences) par cette version. */
   touched: number;
   touchedN: number;
@@ -323,6 +456,10 @@ interface Base {
   chars: CharCount[];
   cur0: string[];
   locked: Set<number>;
+  /** Formes jamais écrites en minuscules dans le texte : sans doute des noms propres. */
+  names: Set<number>;
+  /** Formes le plus souvent suivies d'une apostrophe. */
+  elided: Set<number>;
   unknown: number;
   known: (x: string) => boolean;
   exact: (x: string) => boolean;
@@ -341,6 +478,20 @@ export interface AnalysisCache {
 }
 
 export const newCache = (): AnalysisCache => ({ keys: [], curs: [], evs: [] });
+
+/** Formes le plus souvent suivies d'une apostrophe : « i' », « auiourd' ». */
+function elidedForms(doc: Doc, done: ReadonlySet<number> | undefined): Set<number> {
+  const n = new Map<number, number>();
+  const watched = new Set(doc.forms.flatMap((x, f) => (/^(?:i|au[ij]ourd)$/i.test(x) ? [f] : [])));
+  if (watched.size)
+    for (let w = 0; w < doc.wordForm.length; w++) {
+      const f = doc.wordForm[w];
+      if (!watched.has(f) || done?.has(w)) continue;
+      const next = doc.blocks[doc.wordBlock[w]].text[doc.tokStart[doc.wordToken[w] + 1]];
+      n.set(f, (n.get(f) ?? 0) + (next === "'" || next === '’' ? 1 : -1));
+    }
+  return new Set([...n].filter(([, x]) => x > 0).map(([f]) => f));
+}
 
 function makeBase(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], preKey: string, catalog: CatalogEntry[], done: ReadonlySet<number> | undefined): Base {
   // formes distinctes, leurs occurrences, un mot de chacune ; les mots corrigés à la main sont laissés de côté :
@@ -415,7 +566,9 @@ function makeBase(doc: Doc, lex: Lexicon, existing: readonly RuleDef[], preKey: 
   });
   let unknown = 0;
   for (const s of cur0) if (!known(s)) unknown++;
-  return { doc, lex, preKey, done, ids, count, firstW, chars: [...chars.values()].sort((a, b) => b.n - a.n), cur0, locked, unknown, known, exact };
+  const lowerForms = new Set(ids.map((f) => doc.forms[f]).filter((x) => x === x.toLowerCase()).map(lower));
+  const names = new Set(ids.filter((f) => /^\p{Lu}[^\p{Lu}]+$/u.test(doc.forms[f]) && !lowerForms.has(lower(doc.forms[f]))));
+  return { names, elided: elidedForms(doc, done), doc, lex, preKey, done, ids, count, firstW, chars: [...chars.values()].sort((a, b) => b.n - a.n), cur0, locked, unknown, known, exact };
 }
 
 /**
@@ -442,7 +595,7 @@ export function analyse(
     cache.curs = [];
     cache.evs = [];
   }
-  const { ids, count, firstW, locked, known, exact } = cache.base;
+  const { ids, count, firstW, locked, known, exact, names, elided } = cache.base;
   let cur = cache.base.cur0;
   // formes en minuscules, pour écarter vite celles qu'une version ne peut pas toucher
   let low: string[] | null = null;
@@ -465,37 +618,46 @@ export function analyse(
     if (cache.keys[idx] === key && cache.curs[idx] === cur) ev = cache.evs[idx];
     else {
       ev = entry.versions.map((v) => {
-        const comp = v.rules.map((sp, k) => compileRule({ ...sp, id: entry.id + k }, lex));
+        const specs = entry.build ? entry.build(ids.map((f, i) => ({ form: cur[i], known: locked.has(f) || known(cur[i]), name: names.has(f) })), lex) : v.rules;
+        const comp = specs.map((sp, k) => compileRule({ ...sp, id: entry.id + k }, lex));
         const one = comp.map((c) => [c]);
-        const froms = v.rules.every((sp) => sp.kind === 'sub') ? v.rules.map((sp) => lower(sp.from!)) : null;
+        const froms = specs.every((sp) => sp.kind === 'sub') ? specs.map((sp) => lower(sp.from!)) : null;
+        const hit = froms && anyOf(froms);
         if (froms) low ??= cur.map(lower);
-        const e: Eval = { touched: 0, touchedN: 0, gains: [], gainN: 0, losses: [], lossN: 0, others: 0, othersEx: [], perRule: comp.map(() => 0), exists: [] };
+        const e: Eval = { rules: specs, touched: 0, touchedN: 0, gains: [], gainN: 0, losses: [], lossN: 0, others: 0, othersEx: [], perRule: comp.map(() => 0), exists: [] };
         for (let i = 0; i < ids.length; i++) {
-          if (froms && !froms.some((x) => low![i].includes(x))) continue;
+          if (hit && !hit(low![i])) continue;
           const s = cur[i];
           const f = ids[i];
-          if (locked.has(f)) continue;
+          if (locked.has(f) || (entry.elided && !elided.has(f))) continue;
           let out = s;
           if (entry.step === 'accents') {
             const nfc = s.normalize('NFC');
             if (lex.has(nfc)) continue;
             out = lex.variants(nfc)[0] ?? s;
             if (out !== s) e.perRule[0]++;
-          } else
+          } else {
+            let lo = low ? low[i] : '';
             for (let k = 0; k < comp.length; k++) {
               // la règle ne trouve pas son motif : rien à calculer
-              if (froms && out === s && !low![i].includes(froms[k])) continue;
+              if (froms && !lo.includes(froms[k])) continue;
               const next = step(one[k], out, doc.forms[f]);
-              if (next !== out) e.perRule[k]++;
+              if (next === out) continue;
+              e.perRule[k]++;
               out = next;
+              if (froms) lo = lower(out);
             }
+          }
           if (out === s) continue;
           e.touched++;
           e.touchedN += count[f];
           const x = { orig: doc.forms[f], from: s, to: out, n: count[f], w: firstW[f] };
           // une perte : un mot déjà moderne, tel quel, que la règle changerait (« esté », à moderniser, n'en est pas une),
           // ou un mot moderne à ses accents près que la règle rendrait méconnaissable (predictions → preditions)
-          if (entry.step === 'accents' ? FALSE_FRIENDS.has(lower(s)) : exact(s) || (known(s) && !known(out))) {
+          if (entry.elided) {
+            e.gains.push(x);
+            e.gainN += count[f];
+          } else if (entry.step === 'accents' ? FALSE_FRIENDS.has(lower(s)) : exact(s) || (known(s) && !known(out))) {
             e.losses.push(x);
             e.lossN += count[f];
           } else if (known(out)) {
@@ -521,7 +683,7 @@ export function analyse(
     // règles déjà écrites : appliquées d'emblée (elles ne touchent alors plus rien) ; l'entrée est « déjà là »
     // si l'une de ses versions n'a plus rien à proposer que ces règles-là
     const has = (sp: Spec) => (sp.kind === 'lex' ? existing.some((r) => !r.off && r.kind === 'lex') : written.some((p) => samePart(p, sp)));
-    for (const [k, v] of entry.versions.entries()) ev[k].exists = v.rules.map(has);
+    for (let k = 0; k < ev.length; k++) ev[k].exists = ev[k].rules.map(has);
     const isPresent =
       entry.step === 'accents'
         ? existing.some((r) => !r.off && r.kind === 'lex')
@@ -535,8 +697,9 @@ export function analyse(
     const exc = sel.exc.get(entry.id) ?? new Set<string>();
     key += '|' + entry.id + ':' + (vi ?? '-') + ':' + [...exc].sort().join(',');
     if (vi !== undefined && entry.step !== 'accents') {
-      const comp = entry.versions[vi].rules.map((sp, k) => compileRule({ ...sp, id: entry.id + k }, lex));
-      const t: Taken = { entry, exc, before: cur, after: cur, run: (s, orig) => step(comp, s, orig) };
+      const comp = ev[vi].rules.map((sp, k) => compileRule({ ...sp, id: entry.id + k }, lex));
+      const could = anyOf(ev[vi].rules.map((sp) => (sp.kind === 'sub' ? lower(sp.from!) : '')));
+      const t: Taken = { entry, exc, before: cur, after: cur, run: (s, orig) => (could(lower(s)) ? step(comp, s, orig) : s) };
       taken.push(t);
       // état suivant : réutilisé tel quel si la réponse n'a pas changé
       const nextKey = key;
@@ -544,12 +707,13 @@ export function analyse(
         cur = cache.curs[idx + 1];
         low = null;
       } else {
-        const froms = entry.versions[vi].rules.map((sp) => (sp.kind === 'sub' ? lower(sp.from!) : ''));
+        const froms = ev[vi].rules.map((sp) => (sp.kind === 'sub' ? lower(sp.from!) : ''));
+        const hit = anyOf(froms);
         const lw = (low ??= cur.map(lower));
         const next = cur.slice();
         const nextLow = lw.slice();
         for (let i = 0; i < next.length; i++) {
-          if (locked.has(ids[i]) || exc.has(cur[i].toLowerCase()) || !froms.some((x) => lw[i].includes(x))) continue;
+          if (locked.has(ids[i]) || (entry.elided && !elided.has(ids[i])) || exc.has(cur[i].toLowerCase()) || !hit(lw[i])) continue;
           next[i] = step(comp, cur[i], doc.forms[ids[i]]);
           if (next[i] !== cur[i]) nextLow[i] = lower(next[i]);
         }
@@ -596,10 +760,8 @@ interface Taken {
  * - un nom propre probable (jamais en minuscules dans le texte) qu'une graphie change sans mener à un mot connu (Descartes).
  */
 function findSpoiled(base: Base, taken: readonly Taken[]): Map<string, FormEx[]> {
-  const { doc, ids, count, firstW, locked, known } = base;
+  const { doc, ids, count, firstW, locked, known, names } = base;
   const out = new Map<string, FormEx[]>();
-  const lowerForms = new Set(ids.map((f) => doc.forms[f]).filter((x) => x === x.toLowerCase()).map(lower));
-  const name = (orig: string) => /^\p{Lu}[^\p{Lu}]+$/u.test(orig) && !lowerForms.has(lower(orig));
   const tail = (s: string, orig: string, from: number) => {
     for (let j = from; j < taken.length; j++) if (!taken[j].exc.has(s.toLowerCase())) s = taken[j].run(s, orig);
     return s;
@@ -607,7 +769,7 @@ function findSpoiled(base: Base, taken: readonly Taken[]): Map<string, FormEx[]>
   const last = taken.at(-1)?.after ?? [];
   taken.forEach((t, j) => {
     // les caractères anciens n'ont pas d'exception : ils sont toujours à remplacer
-    if (t.entry.step === 'car') return;
+    if (t.entry.step === 'car' || t.entry.elided) return;
     const xs: FormEx[] = [];
     ids.forEach((f, i) => {
       const orig = doc.forms[f];
@@ -619,7 +781,7 @@ function findSpoiled(base: Base, taken: readonly Taken[]): Map<string, FormEx[]>
       if (t.after[i] !== from && known(last[i])) return;
       const to = t.run(from, orig);
       if (to === from || known(tail(to, orig, j + 1))) return;
-      if (known(tail(from, orig, j + 1)) || (t.entry.step === 'graphie' && name(orig))) xs.push({ orig, from, to, n: count[f], w: firstW[f] });
+      if (known(tail(from, orig, j + 1)) || (t.entry.step === 'graphie' && names.has(f))) xs.push({ orig, from, to, n: count[f], w: firstW[f] });
     });
     if (xs.length) out.set(t.entry.id, xs.sort((a, b) => b.n - a.n));
   });
@@ -637,10 +799,10 @@ export function toKeep(an: Analysis, id: string, vi: number): FormEx[] {
  * Une proposition mérite-t-elle d'être retenue d'office ? Les formes abîmées
  * sont des mots déjà modernes : elles deviennent des exceptions. On retient
  * donc ce qui gagne des formes, tant que les exceptions ne sont pas plus de
- * deux fois plus nombreuses que les formes gagnées.
+ * deux fois plus nombreuses que les formes gagnées (huit fois si l'entrée est `wide`).
  */
-export function worthIt(e: Eval): boolean {
-  return e.gains.length > 0 && e.losses.length <= 2 * e.gains.length;
+export function worthIt(e: Eval, wide = false): boolean {
+  return e.gains.length > 0 && e.losses.length <= (wide ? 8 : 2) * e.gains.length;
 }
 
 /** Une proposition vaut-elle d'être montrée ? Pas si elle abîme bien plus de formes qu'elle n'en gagne. */
@@ -681,7 +843,7 @@ export function defaultSelection(
   const sel = { chosen: new Map<string, number>(), exc: new Map<string, Set<string>>() };
   analyse(doc, lex, existing, sel, catalog, cache, done, (entry, evs) => {
     const vi = bestVersion(evs);
-    if (entry.ask || !worthIt(evs[vi])) return;
+    if (entry.ask || !worthIt(evs[vi], entry.wide)) return;
     sel.chosen.set(entry.id, vi);
     if (evs[vi].losses.length) sel.exc.set(entry.id, new Set(evs[vi].losses.map((x) => x.from.toLowerCase())));
   });
@@ -702,7 +864,7 @@ export function rulesFor(an: Analysis, sel: Selection, catalog: CatalogEntry[] =
     const ev = an.evals.get(entry.id)?.[vi];
     const exc = [...(sel.exc.get(entry.id) ?? [])];
     // une seule règle par proposition ; sans les remplacements qui ne touchent aucun mot du texte, ou déjà écrits
-    const specs = entry.versions[vi].rules.filter((_, k) => !ev || (ev.perRule[k] && !ev.exists[k]));
+    const specs = (ev?.rules ?? entry.versions[vi].rules).filter((_, k) => !ev || (ev.perRule[k] && !ev.exists[k]));
     if (!specs.length) continue;
     const r: Spec = { ...specs[0] };
     if (specs.length > 1) r.more = specs.slice(1).map(({ from, to, pos, before, after }) => ({ from, to, ...(pos && { pos }), ...(before && { before }), ...(after && { after }) }));
