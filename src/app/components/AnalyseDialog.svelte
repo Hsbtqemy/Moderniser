@@ -159,12 +159,12 @@
   <section class="entry">
     <div class="erow">
       <label class="chk"><input type="checkbox" checked={vi !== undefined} onchange={(e) => setChosen(entry.id, (e.target as HTMLInputElement).checked ? bestVersion(evs) : undefined)} /><span class="name">{entry.title}</span>{#if entry.versions.length === 1}<span class="rule">{entry.versions[0].label}</span>{/if}</label>
-      {#if entry.versions.length === 1}<span class="nums" title={NUMS}><span class={{ gain: worthIt(shown) }}>+{fmt(shown.gainN)}</span>{#if shown.lossN}<span class="lossn">−{fmt(shown.lossN)}</span>{/if}</span>{/if}
+      {#if entry.versions.length === 1}<span class="nums" title={NUMS}><span class={{ gain: worthIt(shown, entry.wide) }}>+{fmt(shown.gainN)}</span>{#if shown.lossN}<span class="lossn">−{fmt(shown.lossN)}</span>{/if}</span>{/if}
     </div>
     {#if entry.versions.length > 1}
       <div class="versions" role="radiogroup" aria-label={'Version : ' + entry.title}>
         {#each entry.versions as v, k (k)}
-          <label class="ver"><input type="radio" name={'v-' + entry.id} checked={(vi ?? bestVersion(evs)) === k} onchange={() => setChosen(entry.id, k)} /><span>{v.label}</span><span class="nums" title={NUMS}><span class={{ gain: worthIt(evs[k]) }}>+{fmt(evs[k].gainN)}</span>{#if evs[k].lossN}<span class="lossn">−{fmt(evs[k].lossN)}</span>{/if}</span></label>
+          <label class="ver"><input type="radio" name={'v-' + entry.id} checked={(vi ?? bestVersion(evs)) === k} onchange={() => setChosen(entry.id, k)} /><span>{v.label}</span><span class="nums" title={NUMS}><span class={{ gain: worthIt(evs[k], entry.wide) }}>+{fmt(evs[k].gainN)}</span>{#if evs[k].lossN}<span class="lossn">−{fmt(evs[k].lossN)}</span>{/if}</span></label>
         {/each}
       </div>
     {/if}

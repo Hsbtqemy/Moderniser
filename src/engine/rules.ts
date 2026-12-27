@@ -245,7 +245,7 @@ export const samePart = (a: SubPart, b: SubPart) =>
   (a.pos === 'word' || ((a.before ?? 'any') === (b.before ?? 'any') && (a.after ?? 'any') === (b.after ?? 'any')));
 
 /** Remplacement prêt à servir ; null s'il est vide. */
-function compilePart(p: SubPart, exact: boolean): { re: RegExp; to: string[] } | null {
+function compilePart(p: SubPart, exact: boolean): { re: RegExp; to: string[]; low: string } | null {
   if (!p.from) return null;
   let body = exact ? esc(p.from) : caseless(p.from);
   if (p.pos === 'word') body = '^' + body + '$';
@@ -257,7 +257,7 @@ function compilePart(p: SubPart, exact: boolean): { re: RegExp; to: string[] } |
   const vars = (p.to || '').split('/').map((x) => x.trim());
   const filled = vars.filter(Boolean);
   try {
-    return { re: new RegExp(body, 'gu'), to: vars.length > 1 && filled.length ? filled : [p.to ?? ''] };
+    return { low: p.from.normalize('NFC').toLowerCase(), re: new RegExp(body, 'gu'), to: vars.length > 1 && filled.length ? filled : [p.to ?? ''] };
   } catch {
     return null;
   }
@@ -265,6 +265,9 @@ function compilePart(p: SubPart, exact: boolean): { re: RegExp; to: string[] } |
 
 /** Au plus autant de formes proposées pour un mot par une règle à plusieurs remplacements. */
 const MAX_FORMS = 8;
+
+/** Sans signe à composer : la forme NFC est la même. */
+const PLAIN = /^[\x00-\u02ff]*$/;
 
 const identity = (w: string) => w;
 
@@ -345,9 +348,15 @@ export function compileRule(r: RuleDef, lexicon: Lexicon = EMPTY_LEXICON): Compi
   const maxVars = parts.length > 1 ? Math.min(product, Math.max(MAX_FORMS, ...parts.map((p) => p.to.length))) : product;
   const fn = (w: string, o: string, vi: number) => {
     if (excluded(w, o)) return w;
-    for (const { re, to } of parts) {
+    let lw = w.toLowerCase();
+    let nfc = PLAIN.test(lw) ? lw : lw.normalize('NFC');
+    for (const { re, to, low } of parts) {
+      // motif absent du mot : inutile de lancer l'expression régulière (une règle a parfois trente remplacements)
+      if (!lw.includes(low) && (nfc === lw || !nfc.includes(low))) continue;
+      const w0 = w;
       if (to.length === 1) {
         w = w.replace(re, (s) => (exact ? to[0] : keepCase(s, to[0])));
+        if (w !== w0) nfc = (lw = w.toLowerCase()).normalize('NFC');
         continue;
       }
       // chaque remplacement à variantes qui touche le mot prend sa part du numéro de variante
@@ -357,7 +366,10 @@ export function compileRule(r: RuleDef, lexicon: Lexicon = EMPTY_LEXICON): Compi
         hit = true;
         return exact ? t : keepCase(s, t);
       });
-      if (hit) vi = Math.floor(vi / to.length);
+      if (hit) {
+        vi = Math.floor(vi / to.length);
+        nfc = (lw = w.toLowerCase()).normalize('NFC');
+      }
     }
     return w;
   };
