@@ -82,6 +82,7 @@
         <button type="button" class="btn-link analyse" onclick={() => a.openImport()}>Profil ou lexique…</button>
         {#if a.engine && nRules}
           <button type="button" class="btn-primary all" disabled={!nProps} aria-pressed={a.preview?.kind === 'rule' && a.preview.ruleId === ALL_RULES} onclick={() => a.openPreview(ALL_RULES)}>Vérifier les changements</button>
+          {#if a.rest.n}<button type="button" class="btn all rest" aria-pressed={a.tab === 'restes' && a.rightOpen && !a.side} onclick={() => a.openRest()}>Mots à vérifier ({fmt(a.rest.n)})</button>{/if}
           <div class="rules">
             {#each rules as r, i (r.id)}
               {const n = $derived(a.counts.get(r.id) ?? 0)}
@@ -143,6 +144,7 @@
   .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
   .analyse { display: block; margin: 0 0 6px; text-align: left; }
   .all { width: 100%; justify-content: center; margin: 6px 0; }
+  .all.rest { margin-top: 0; }
   .grp { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 10px 8px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
   .occ { flex: none; margin-right: 34px; font-weight: 400; }
   .rules { display: flex; flex-direction: column; gap: 1px; margin: 0 -8px; }
