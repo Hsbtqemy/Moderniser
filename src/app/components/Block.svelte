@@ -65,7 +65,7 @@
     return { orig, mod };
   });
 
-  // mot choisi, ou montré depuis la liste des mots non reconnus
+  // mot choisi, ou montré depuis la liste des mots à vérifier
   const chosen = $derived(a.sel ?? (a.tab === 'restes' && a.rightOpen && !a.side && !a.edit ? a.mark : null) ?? -1);
   const linked = $derived(a.hov?.w ?? chosen);
   const rv = $derived(a.review.get(b) ?? 'todo');

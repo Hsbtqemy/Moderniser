@@ -14,7 +14,7 @@
     return a.engine?.journal.filter((o) => o.entries.length).length ?? 0;
   });
 
-  // la fiche d'un mot s'ouvre au-dessus de la liste des mots non reconnus : la montrer, même liste défilée
+  // la fiche d'un mot s'ouvre au-dessus de la liste des mots à vérifier : la montrer, même liste défilée
   let panel: HTMLElement | undefined = $state();
   $effect(() => {
     if (a.sel !== null && a.tab === 'restes' && panel) panel.scrollTop = 0;
@@ -49,7 +49,7 @@
       {#if nOps || a.tab === 'restes'}
         <div role="group" aria-label="Panneau" class="segs">
           <button type="button" class="seg" aria-pressed={a.tab === 'apercu'} onclick={() => (a.tab = 'apercu')}>Aperçu</button>
-          <button type="button" class="seg" aria-pressed={a.tab === 'restes'} onclick={() => a.openRest()}>Non reconnus</button>
+          <button type="button" class="seg" aria-pressed={a.tab === 'restes'} onclick={() => a.openRest()}>À vérifier</button>
           {#if nOps}<button type="button" class="seg" aria-pressed={a.tab === 'journal'} onclick={() => (a.tab = 'journal')}>Journal · {nOps}</button>{/if}
         </div>
       {/if}

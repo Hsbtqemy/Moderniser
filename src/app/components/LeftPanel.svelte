@@ -82,7 +82,7 @@
         <button type="button" class="btn-link analyse" onclick={() => a.openImport()}>Profil ou lexique…</button>
         {#if a.engine && nRules}
           <button type="button" class="btn-primary all" disabled={!nProps} aria-pressed={a.preview?.kind === 'rule' && a.preview.ruleId === ALL_RULES} onclick={() => a.openPreview(ALL_RULES)}>Vérifier les changements</button>
-          {#if a.rest.n}<button type="button" class="btn all rest" aria-pressed={a.tab === 'restes' && a.rightOpen && !a.side} onclick={() => a.openRest()}>Mots non reconnus ({fmt(a.rest.n)})</button>{/if}
+          {#if a.rest.n}<button type="button" class="btn all rest" aria-pressed={a.tab === 'restes' && a.rightOpen && !a.side} onclick={() => a.openRest()}>Mots à vérifier ({fmt(a.rest.n)})</button>{/if}
           <div class="rules">
             {#each rules as r, i (r.id)}
               {const n = $derived(a.counts.get(r.id) ?? 0)}

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Atelier } from '../src/app/state.svelte';
-import { ALL_RULES, buildDoc, Engine, isModern, Lexicon, unknownForms, type RuleDef } from '../src/engine';
+import { ALL_RULES, buildDoc, Engine, isModern, Lexicon, formsToCheck, type RuleDef } from '../src/engine';
 
 const LEX = new Lexicon("il est le les des l d de un roi étoile dévotion aujourd'hui autre et à bon peut-être peut être grande maison église".split(' '));
 const S: RuleDef = { id: 's', kind: 'sub', from: 'ſ', to: 's', prof: 'texte' };
 const engine = (text: string, rules: RuleDef[] = []) => new Engine(buildDoc(text.split('\n').map((t) => ({ role: 'p' as const, text: t }))), rules, LEX);
-const keys = (e: Engine) => unknownForms(e, LEX).map((r) => r.key);
+const keys = (e: Engine) => formsToCheck(e, LEX).map((r) => r.key);
 
 function atelier(text: string, rules: RuleDef[] = []) {
   const a = new Atelier();
@@ -14,7 +14,7 @@ function atelier(text: string, rules: RuleDef[] = []) {
   return a;
 }
 
-describe('mots non reconnus', () => {
+describe('mots à vérifier', () => {
   it('lexique pris au pied de la lettre : un accent manquant compte', () => {
     expect(isModern(LEX, 'devotion')).toBe(false);
     expect(isModern(LEX, 'Dévotion')).toBe(true);
@@ -31,7 +31,7 @@ describe('mots non reconnus', () => {
   });
 
   it('une ligne par forme, la plus fréquente d’abord ; majuscules à part', () => {
-    const u = unknownForms(engine('Moult le zorg, moult le abé. Philothée'), LEX);
+    const u = formsToCheck(engine('Moult le zorg, moult le abé. Philothée'), LEX);
     expect(u.map((r) => [r.key, r.words.length, r.name])).toEqual([
       ['moult', 2, false],
       ['abé', 1, false],
@@ -51,12 +51,22 @@ describe('mots non reconnus', () => {
     expect(keys(e)).toEqual(['estoille']);
   });
 
+  it('graphie ancienne que le lexique connaît : à part, avec la forme attendue', () => {
+    const lex = new Lexicon('le la les teste tête nôtre notre i j il ai et est'.split(' '));
+    const e = new Engine(buildDoc([{ role: 'p', text: 'Teste et teste ; i’ai le nôtre et nôtre teste, i est' }]), [], lex);
+    expect(formsToCheck(e, lex).map((r) => [r.key, r.words.length, r.old])).toEqual([
+      ['teste', 3, ['tête']],
+      ['i', 1, ['j']],
+      ['nôtre', 1, ['notre']],
+    ]);
+  });
+
   it('portée limitée', () => {
-    expect(unknownForms(engine('moult\nzorg'), LEX, { from: 1, to: 1 }).map((r) => r.key)).toEqual(['zorg']);
+    expect(formsToCheck(engine('moult\nzorg'), LEX, { from: 1, to: 1 }).map((r) => r.key)).toEqual(['zorg']);
   });
 
   it('sans lexique, rien n’est jugé', () => {
-    expect(unknownForms(engine('moult'), new Lexicon([]))).toEqual([]);
+    expect(formsToCheck(engine('moult'), new Lexicon([]))).toEqual([]);
   });
 });
 

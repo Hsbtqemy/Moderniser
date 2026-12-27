@@ -5,12 +5,12 @@
   import { ALL_RULES, keepCase, type RestForm } from '../../engine';
   import { contextParts } from '../../io';
 
-  // Mots que le lexique ne connaît pas : on les prend un à un, la ligne suivante s'ouvre d'elle-même.
+  // Mots à vérifier (inconnus du lexique, ou peut-être anciens) : on les prend un à un, la ligne suivante s'ouvre d'elle-même.
   const PAGE = 100;
-  type Kind = 'todo' | 'names' | 'waiting';
-  const TITLES: Record<Kind, string> = { todo: 'À traiter', names: 'Avec une majuscule', waiting: 'Une règle les change encore' };
-  const KINDS: Kind[] = ['todo', 'names', 'waiting'];
-  let shown = $state<Record<Kind, number>>({ todo: PAGE, names: PAGE, waiting: PAGE });
+  type Kind = 'todo' | 'old' | 'names' | 'waiting';
+  const TITLES: Record<Kind, string> = { todo: 'Non reconnus', old: 'Peut-être anciens', names: 'Avec une majuscule', waiting: 'Une règle les change encore' };
+  const KINDS: Kind[] = ['todo', 'old', 'names', 'waiting'];
+  let shown = $state<Record<Kind, number>>({ todo: PAGE, old: PAGE, names: PAGE, waiting: PAGE });
   let keptShown = $state(PAGE);
   let occShown = $state(30);
 
@@ -23,7 +23,7 @@
   const cur = $derived(open ? a.rest[open.kind].find((r) => r.key === open!.key) : undefined);
   const words = $derived(cur ? cur.words.filter((w) => !off.has(w)) : []);
   const same = $derived(!!cur && draft.trim() === cur.form);
-  const total = $derived([...a.rest.todo, ...a.rest.names, ...a.rest.waiting].reduce((n, r) => n + r.words.length, 0));
+  const total = $derived([...a.rest.todo, ...a.rest.names, ...a.rest.old, ...a.rest.waiting].reduce((n, r) => n + r.words.length, 0));
 
   async function show(kind: Kind, r: RestForm | undefined) {
     off = new Set();
@@ -96,14 +96,14 @@
 {/snippet}
 
 <div class="unknown">
-  <div class="note top">{a.scopeName(a.scope)} · {count(a.rest.n, 'forme absente', 'formes absentes')} du lexique, {count(total, 'occurrence')}</div>
+  <div class="note top">{a.scopeName(a.scope)} · {count(a.rest.n, 'forme')} à vérifier, {count(total, 'occurrence')}</div>
   {#if last}
     <div class="note" role="status">{last.text} · <button type="button" class="btn-link" onclick={() => { last?.undo(); last = null; }}>Annuler</button></div>
   {/if}
   {#if !a.lexicon.size}
     <p class="note">{a.lexiconStatus === 'chargement' ? 'Chargement du lexique…' : 'Aucun lexique chargé.'}</p>
   {:else if !a.rest.n}
-    <p class="note">Tous les mots sont reconnus, corrigés ou gardés.</p>
+    <p class="note">Plus aucun mot à vérifier.</p>
   {/if}
 
   {#each KINDS as kind (kind)}
@@ -134,10 +134,10 @@
                 <button type="submit" class="btn-primary" disabled={!draft.trim() || (!same && !words.length)}>{same ? 'Garder' : words.length > 1 ? 'Corriger (' + fmt(words.length) + ')' : 'Corriger'}</button>
                 <button type="button" class="btn-ghost" onclick={skip}>Passer</button>
               </form>
-              {const near = $derived(a.lexicon.variants(r.form))}
+              {const near = $derived([...new Set([...(r.old ?? []), ...a.lexicon.variants(r.form)])])}
               {#if near.length}
                 <div class="btns">
-                  {#each near as v (v)}<button type="button" class="btn serif" onclick={() => { draft = keepCase(r.form, v); input?.focus(); }}>{v}</button>{/each}
+                  {#each near as v (v)}<button type="button" class="btn serif" onclick={() => { draft = keepCase(r.form, v); input?.focus(); }}>{keepCase(r.form, v)}</button>{/each}
                 </div>
               {/if}
             {:else}{@render context(r.words[0])}{/if}

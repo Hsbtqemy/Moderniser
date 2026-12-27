@@ -27,7 +27,7 @@ import {
   keepCase,
   sameForm,
   textForms,
-  unknownForms,
+  formsToCheck,
   type RestForm,
   type CandidateResult,
   type FormEntry,
@@ -148,9 +148,9 @@ export class Atelier {
   leftTab = $state<LeftTab>('regles');
   side = $state<SidePanel>(null);
   tab = $state<'apercu' | 'restes' | 'journal'>('apercu');
-  /** Mot montré dans le texte depuis la liste des mots non reconnus, sans ouvrir sa fiche. */
+  /** Mot montré dans le texte depuis la liste des mots à vérifier, sans ouvrir sa fiche. */
   mark = $state<number | null>(null);
-  /** Formes non reconnues que l'expert garde telles quelles (clé : voir `restKey`). */
+  /** Formes à vérifier que l'expert garde telles quelles (clé : voir `restKey`). */
   keptForms = $state.raw<ReadonlySet<string>>(new Set());
   /** Moment où l'aperçu affiché a été ouvert : une touche Entrée trop rapprochée ne l'applique pas. */
   previewAt = 0;
@@ -303,15 +303,15 @@ export class Atelier {
   matchSet = $derived(new Set(this.matches));
 
   /**
-   * Mots non reconnus de la portée, par forme : à traiter, à majuscule (noms propres probables), et ceux
+   * Mots à vérifier de la portée, par forme : non reconnus, à majuscule (noms propres probables), peut-être anciens, et ceux
    * qu'une règle change encore. Les formes gardées telles quelles sont à part.
    */
   rest = $derived.by(() => {
     void this.rev;
-    const out = { todo: [] as RestForm[], names: [] as RestForm[], waiting: [] as RestForm[], kept: [] as RestForm[], n: 0 };
+    const out = { todo: [] as RestForm[], names: [] as RestForm[], old: [] as RestForm[], waiting: [] as RestForm[], kept: [] as RestForm[], n: 0 };
     if (!this.engine) return out;
     const has = this.props.has;
-    for (const r of unknownForms(this.engine, this.lexicon, this.engineScope)) {
+    for (const r of formsToCheck(this.engine, this.lexicon, this.engineScope)) {
       if (this.keptForms.has(r.key)) {
         out.kept.push(r);
         continue;
@@ -319,9 +319,9 @@ export class Atelier {
       // une même forme peut attendre une règle ici, et plus là
       const wait = r.words.filter((w) => has[w]);
       if (wait.length) out.waiting.push({ ...r, words: wait });
-      if (wait.length < r.words.length) (r.name ? out.names : out.todo).push(wait.length ? { ...r, words: r.words.filter((w) => !has[w]) } : r);
+      if (wait.length < r.words.length) (r.old ? out.old : r.name ? out.names : out.todo).push(wait.length ? { ...r, words: r.words.filter((w) => !has[w]) } : r);
     }
-    out.n = new Set([...out.todo, ...out.names, ...out.waiting].map((r) => r.key)).size;
+    out.n = new Set([...out.todo, ...out.names, ...out.old, ...out.waiting].map((r) => r.key)).size;
     return out;
   });
 
@@ -1197,7 +1197,7 @@ export class Atelier {
     this.touch();
   }
 
-  // ------------------------------------------------------------ mots non reconnus
+  // ------------------------------------------------------------ mots à vérifier
 
   openRest() {
     if (!this.engine || !this.leaveEdit()) return;
